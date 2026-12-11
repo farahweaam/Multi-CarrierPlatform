@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shipping</title>
+<h2>Account</h2>
+<input id="email" placeholder="email">
+<input id="password" type="password" placeholder="password (6+ chars)">
+<select id="role"><option>MERCHANT</option><option>CUSTOMER</option></select>
+<button onclick="register()">Register</button>
+<button onclick="login()">Log in</button>
+
+<h2>Add address</h2>
+<select id="type"><option>SENDER</option><option>RECIPIENT</option></select>
+<input id="name" placeholder="name">
+<input id="street" placeholder="street">
+<input id="city" placeholder="city">
+<button onclick="addAddress()">Save</button>
+
+<pre id="out"></pre>
+
+<script>
+let token = '';
+const val = id => document.getElementById(id).value;
+const show = x => document.getElementById('out').textContent = JSON.stringify(x, null, 2);
+
+async function api(url, body) {
+  const res = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Token': token },
+    body: body && JSON.stringify(body)
+  });
+  if (!res.ok) { show('Error ' + res.status); throw new Error(res.status); }
+  const text = await res.text();
+  return text && JSON.parse(text);
+}
+
+async function register() {
+  await api('/api/auth/register', { email: val('email'), password: val('password'), role: val('role') });
+  show('Registered. Now log in.');
+}
+
+async function login() {
+  token = '';
+  token = (await api('/api/auth/login', { email: val('email'), password: val('password') })).token;
+  refresh();
+}
+
+async function addAddress() {
+  await api('/api/addresses', { type: val('type'), name: val('name'), street: val('street'), city: val('city') });
+  refresh();
+}
+
+async function refresh() {
+  show({
+    actions: await api('/api/shipments/actions'),
+    shipments: await api('/api/shipments'),
+    addresses: await api('/api/addresses')
+  });
+}
+</script>
