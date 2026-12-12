@@ -5,6 +5,7 @@ import { go } from './Router'
 import Login from './Login'
 import Register from './Register'
 import Dashboard from './Dashboard'
+import TrackingPage from './TrackingPage';
 
 function useHash() {
   const read = () => window.location.hash.slice(1) || '/'
@@ -44,6 +45,9 @@ export default function App() {
       />
     )
   }
+  
+
+  if (path === '/tracking') return <TrackingPage />
 
   return <Dashboard session={session} path={path} onLogout={logout} />
 }

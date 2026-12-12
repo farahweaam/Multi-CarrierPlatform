@@ -1,0 +1,3 @@
+[{"trackingNo":"S2","stage":"picked-up","remark":"Collected"},
+ {"trackingNo":"S2","stage":"in-transit","remark":"On the way"},
+ {"trackingNo":"S2","stage":"failed","remark":"Wrong address"}]
