@@ -45,7 +45,6 @@ export default function Register() {
         </>
       }
     >
-      {error && <div className="alert alert-error">{error}</div>}
 
       <form onSubmit={submit} className="form">
         <div className="field-label">I am a</div>
@@ -75,6 +74,7 @@ export default function Register() {
           Confirm password
           <input type="password" placeholder="Repeat your password" value={form.confirm} onChange={set('confirm')} required />
         </label>
+        {error && <div className="form-error">{error}</div>}
 
         <button className="btn btn-primary btn-block" disabled={busy}>
           {busy ? 'Creating account…' : 'Create account'}
