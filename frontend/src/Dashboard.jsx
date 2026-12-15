@@ -22,8 +22,6 @@ export default function Dashboard({ session, path, onLogout }) {
   const [loadError, setLoadError] = useState('')
   const [toast, setToast] = useState(null)
   const [pickupFor, setPickupFor] = useState(null)
-  const [labelFor, setLabelFor] = useState(null)
-  const [reservations, setReservations] = useState({})
   const token = session.token
 
   function notify(text, type = 'ok') {
@@ -50,15 +48,7 @@ export default function Dashboard({ session, path, onLogout }) {
         api('/api/shipments', { token }),
         api('/api/addresses', { token }),
       ])
-
-      const consolidations = actions.createShipment
-        ? await api('/api/shipments/consolidations', { token })
-        : []
-
-     const reservations = await api('/api/shipments/couriers', { token })
-
-     setReservations(reservations)
-     setData({ actions, shipments, addresses, consolidations })
+      setData({ actions, shipments, addresses })
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return onLogout()
       setLoadError(friendlyError(e))
@@ -111,45 +101,6 @@ export default function Dashboard({ session, path, onLogout }) {
     }
   }
 
-
-async function cloneShipment(id) {
-  try {
-    await api(`/api/shipments/${id}/clone`, {
-      method: 'POST',
-      token,
-    })
-
-    const shipments = await api('/api/shipments', { token })
-    setData((d) => ({ ...d, shipments }))
-
-    notify('Shipment cloned successfully')
-    return true
-  } catch (e) {
-    handleError(e)
-    return false
-  }
-}
-
-async function consolidateShipments(shipmentIds) {
-  try {
-    await api('/api/shipments/consolidate', {
-      method: 'POST',
-      body: { shipmentIds },
-      token,
-    })
-
-    const consolidations = await api('/api/shipments/consolidations', { token })
-
-    setData((d) => ({ ...d, consolidations }))
-
-    notify('Shipments consolidated successfully')
-    return true
-  } catch (e) {
-    handleError(e)
-    return false
-  }
-}
-
   async function schedulePickup(id, body) {
     try {
       await api(`/api/shipments/${id}/pickup`, { method: 'POST', body, token })
@@ -157,33 +108,6 @@ async function consolidateShipments(shipmentIds) {
       return true
     } catch (e) {
       handleError(e)
-      return false
-    }
-  }
-
-  async function generateShipmentLabel(id) {
-    try {
-      const label = await api(`/api/shipments/${id}/label`, { method: 'POST', token })
-      setLabelFor(label)
-      return true
-    } catch (e) {
-      handleError(e, 'Could not generate shipment label')
-      return false
-    }
-  }
-
-  async function reserveCourier(id, courierName) {
-    try {
-      const reservation = await api(`/api/shipments/${id}/courier`, {
-        method: 'POST',
-        body: { courierName },
-        token,
-      })
-      setReservations((current) => ({ ...current, [id]: reservation }))
-      notify(`${reservation.courierName} reserved successfully`)
-      return true
-    } catch (e) {
-      handleError(e, 'Could not reserve courier')
       return false
     }
   }
@@ -233,7 +157,7 @@ async function consolidateShipments(shipmentIds) {
           {data && !loading && (
             <>
               {path === '/overview' && <Overview data={data} />}
-              {path === '/shipments' && (<Shipments data={data} onPickup={setPickupFor} onClone={cloneShipment} onConsolidate={consolidateShipments} onGenerateLabel={generateShipmentLabel} onReserveCourier={reserveCourier} reservations={reservations} />)}
+              {path === '/shipments' && <Shipments data={data} onPickup={setPickupFor} />}
               {path === '/new-shipment' && (
                 <NewShipment data={data} onCreate={createShipment} />
               )}
@@ -254,7 +178,6 @@ async function consolidateShipments(shipmentIds) {
           }}
         />
       )}
-      {labelFor && <ShipmentLabelModal label={labelFor} onClose={() => setLabelFor(null)} />}
       {toast && <div className={'toast toast-' + toast.type}>{toast.text}</div>}
     </div>
   )
@@ -308,51 +231,35 @@ function Stat({ label, value, hint, pill }) {
 
 /* ---------- Shipments ---------- */
 
-function ShipmentTable({ rows, onClone, selectedIds, onToggleSelect }) {
+function ShipmentTable({ rows, onPickup }) {
   const hasStatus = rows.some((s) => s.status)
-
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
-              {onToggleSelect && <th>Select</th>}
             <th className="col-id">ID</th>
             <th>Merchant</th>
             <th>Customer</th>
             {hasStatus && <th className="col-status">Status</th>}
-            {onClone && <th className="col-action">Actions</th>}
+            {onPickup && <th className="col-action"></th>}
           </tr>
         </thead>
-
         <tbody>
           {rows.map((s) => (
-           <tr key={s.id}>
-             {onToggleSelect && (
-               <td>
-                 <input
-                   type="checkbox"
-                   checked={selectedIds.includes(s.id)}
-                   onChange={() => onToggleSelect(s.id)}
-                 />
-               </td>
-             )}
-             <td className="mono" title={`Internal ID: ${s.id}`}>
-               {s.reference || s.id}
-             </td>
+            <tr key={s.id}>
+              <td className="mono" title={s.id}>{s.id}</td>
               <td title={s.merchantEmail}>{s.merchantEmail}</td>
               <td title={s.customerEmail}>{s.customerEmail}</td>
-
               {hasStatus && (
                 <td>
                   <span className="badge">{s.status || '—'}</span>
                 </td>
               )}
-
-              {onClone && (
+              {onPickup && (
                 <td className="right">
-                  <button className="btn btn-small" onClick={() => onClone(s.id)}>
-                    Clone
+                  <button className="btn btn-small" onClick={() => onPickup(s)}>
+                    Schedule pickup
                   </button>
                 </td>
               )}
@@ -364,12 +271,8 @@ function ShipmentTable({ rows, onClone, selectedIds, onToggleSelect }) {
   )
 }
 
-
-function Shipments({ data, onPickup, onClone, onConsolidate, onGenerateLabel, onReserveCourier, reservations }) {
+function Shipments({ data, onPickup }) {
   const [query, setQuery] = useState('')
-  const [selectedIds, setSelectedIds] = useState([])
-  const [serviceShipmentId, setServiceShipmentId] = useState(data.shipments[0]?.id || '')
-  const [selectedCourier, setSelectedCourier] = useState('DHL')
   const q = query.trim().toLowerCase()
 
   const rows = useMemo(
@@ -378,30 +281,11 @@ function Shipments({ data, onPickup, onClone, onConsolidate, onGenerateLabel, on
         (s) =>
           !q ||
           String(s.id).toLowerCase().includes(q) ||
-          String(s.reference || '').toLowerCase().includes(q) ||
           (s.merchantEmail || '').toLowerCase().includes(q) ||
           (s.customerEmail || '').toLowerCase().includes(q)
       ),
     [data.shipments, q]
   )
-function toggleSelection(id) {
-  setSelectedIds((current) =>
-    current.includes(id)
-      ? current.filter((selectedId) => selectedId !== id)
-      : [...current, id]
-  )
-}
-async function handleConsolidate() {
-  if (selectedIds.length < 2) return
-
-  const success = await onConsolidate(selectedIds)
-
-  if (success) {
-    setSelectedIds([])
-  }
-}
-
-  const activeServiceShipment = rows.find((s) => s.id === serviceShipmentId) || rows[0]
 
   return (
     <div className="card">
@@ -417,120 +301,14 @@ async function handleConsolidate() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
-      {data.actions.createShipment && (
-        <div className="consolidation-actions">
-          <span>
-            {selectedIds.length} shipment(s) selected
-          </span>
-
-          <button
-            className="btn btn-primary"
-            onClick={handleConsolidate}
-            disabled={selectedIds.length < 2}
-          >
-            Consolidate selected
-          </button>
-        </div>
-      )}
       {rows.length === 0 ? (
         <Empty
           title={data.shipments.length === 0 ? 'No shipments yet' : 'No matches'}
           text={data.shipments.length === 0 ? 'Shipments you can access will show up here.' : 'Try a different search.'}
         />
       ) : (
-       <ShipmentTable
-         rows={rows}
-         onClone={data.actions.createShipment ? onClone : null}
-         selectedIds={selectedIds}
-         onToggleSelect={data.actions.createShipment ? toggleSelection : null}
-       />
+        <ShipmentTable rows={rows} onPickup={data.actions.schedulePickup ? onPickup : null} />
       )}
-      {rows.length > 0 && (onPickup || onGenerateLabel || onReserveCourier) && (
-        <section className="shipment-tools card">
-          <div className="card-head">
-            <h3>Shipment services</h3>
-            <select
-              aria-label="Choose shipment for services"
-              value={activeServiceShipment.id}
-              onChange={(e) => setServiceShipmentId(e.target.value)}
-            >
-              {rows.map((shipment) => (
-                <option key={shipment.id} value={shipment.id}>
-                  {shipment.reference || shipment.id}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="shipment-tools-actions">
-            {onPickup && (
-              <button className="btn btn-small btn-primary" onClick={() => onPickup(activeServiceShipment)}>
-                Schedule pickup
-              </button>
-            )}
-            {onGenerateLabel && (
-              <button className="btn btn-small btn-primary" onClick={() => onGenerateLabel(activeServiceShipment.id)}>
-                Generate label
-              </button>
-            )}
-            {onReserveCourier && (
-              reservations?.[activeServiceShipment.id] ? (
-                <span className="muted">{reservations[activeServiceShipment.id].courierName} · Reserved</span>
-              ) : (
-                <>
-                  <select aria-label="Choose courier" value={selectedCourier} onChange={(e) => setSelectedCourier(e.target.value)}>
-                    <option value="DHL">DHL</option>
-                    <option value="FEDEX">FedEx</option>
-                    <option value="ARAMEX">Aramex</option>
-                  </select>
-                  <button className="btn btn-small btn-primary" onClick={() => onReserveCourier(activeServiceShipment.id, selectedCourier)}>
-                    Reserve courier
-                  </button>
-                </>
-              )
-            )}
-          </div>
-        </section>
-      )}
-        {data.actions.createShipment && (
-          <div className="consolidations-section">
-            <h3>Consolidated Shipments</h3>
-
-            {!data.consolidations || data.consolidations.length === 0 ? (
-              <p className="muted">No consolidated shipments yet.</p>
-            ) : (
-              data.consolidations.map((group) => (
-                <div className="consolidation-item" key={group.id}>
-                  <strong>Consolidation ID: </strong>
-                  <span className="mono">{group.id}</span>
-
-                  <p>
-                    <strong>Merchant:</strong> {group.merchantEmail}
-                  </p>
-
-                  <p>
-                    <strong>Included shipments:</strong> {group.shipmentIds.length}
-                  </p>
-
-                  <ul>
-                    {group.shipmentIds.map((id) => {
-                      const shipment = data.shipments.find((s) => s.id === id)
-
-                      return (
-                        <li key={id} className="mono" title={`Internal ID: ${id}`}>
-                          {shipment?.reference || id}
-                        </li>
-                      )
-                    })}
-                    </ul>
-
-                  <small className="muted">
-                    Created: {new Date(group.createdAt).toLocaleString()}
-                  </small>
-                </div>
-              ))
-            )}
-          </div>
-        )}
     </div>
   )
 }
@@ -540,17 +318,13 @@ async function handleConsolidate() {
 function NewShipment({ data, onCreate }) {
   const senders = data.addresses.filter((a) => a.type === 'SENDER')
   const recipients = data.addresses.filter((a) => a.type === 'RECIPIENT')
- const [form, setForm] = useState({
-   customerEmail: '',
-   senderAddressId: '',
-   recipientAddressId: '',
-   weightKg: '',
-   service: 'STANDARD',
-   contents: '',
-   lengthCm: '',
-   widthCm: '',
-   heightCm: '',
- })
+  const [form, setForm] = useState({
+    customerEmail: '',
+    senderAddressId: '',
+    recipientAddressId: '',
+    weightKg: '',
+    service: 'STANDARD',
+  })
   const [busy, setBusy] = useState(false)
   const set = (f) => (e) => setForm({ ...form, [f]: e.target.value })
 
@@ -569,22 +343,7 @@ function NewShipment({ data, onCreate }) {
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
-   const ok = await onCreate({
-     customerEmail: form.customerEmail,
-     senderAddressId: form.senderAddressId,
-     recipientAddressId: form.recipientAddressId,
-     weightKg: Number(form.weightKg),
-     service: form.service,
-     contents: form.contents
-       .split(',')
-       .map(item => item.trim())
-       .filter(Boolean),
-     dimensions: {
-       lengthCm: Number(form.lengthCm),
-       widthCm: Number(form.widthCm),
-       heightCm: Number(form.heightCm),
-     },
-   })
+    const ok = await onCreate({ ...form, weightKg: Number(form.weightKg) })
     setBusy(false)
     if (ok) {
       setForm({ ...form, customerEmail: '', weightKg: '' })
@@ -637,37 +396,6 @@ function NewShipment({ data, onCreate }) {
             </select>
           </label>
         </div>
-
-        <div className="two-col">
-          <label>
-            Parcel contents
-            <input
-              value={form.contents}
-              onChange={set('contents')}
-              placeholder="Books, Notebook, Clothes"
-              required
-            />
-          </label>
-        </div>
-
-        <div className="three-col">
-          <label>
-            Length (cm)
-            <input type="number" min="0.1" step="0.1" value={form.lengthCm}
-              onChange={set('lengthCm')} required />
-          </label>
-          <label>
-            Width (cm)
-            <input type="number" min="0.1" step="0.1" value={form.widthCm}
-              onChange={set('widthCm')} required />
-          </label>
-          <label>
-            Height (cm)
-            <input type="number" min="0.1" step="0.1" value={form.heightCm}
-              onChange={set('heightCm')} required />
-          </label>
-        </div>
-
         <button className="btn btn-primary" disabled={busy}>
           {busy ? 'Creating…' : 'Create shipment'}
         </button>
@@ -830,30 +558,6 @@ function PickupModal({ shipment, onClose, onSubmit }) {
             </button>
           </div>
         </form>
-      </div>
-    </div>
-  )
-}
-
-function ShipmentLabelModal({ label, onClose }) {
-  return (
-    <div className="overlay" onClick={onClose}>
-      <div className="modal shipment-label" onClick={(e) => e.stopPropagation()}>
-        <h2>Shipment label</h2>
-        <p><strong>Label number:</strong> <span className="mono">{label.labelNumber}</span></p>
-        <p><strong>Shipment:</strong> {label.shipmentReference}</p>
-        <p><strong>From:</strong> {label.sender}</p>
-        <p><strong>To:</strong> {label.recipient}</p>
-        <p><strong>Weight:</strong> {label.weightKg} kg</p>
-        <p><strong>Service:</strong> {label.service}</p>
-        <p><strong>Contents:</strong> {(label.contents || []).join(', ')}</p>
-        {label.dimensions && (
-          <p><strong>Dimensions:</strong> {label.dimensions.lengthCm} × {label.dimensions.widthCm} × {label.dimensions.heightCm} cm</p>
-        )}
-        <div className="modal-actions">
-          <button type="button" className="btn" onClick={onClose}>Close</button>
-          <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print label</button>
-        </div>
       </div>
     </div>
   )
