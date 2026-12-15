@@ -23,6 +23,7 @@ export async function api(url, { method = 'GET', body, token } = {}) {
 
   let res
   try {
+  console.log('API:', url, '| Has X-Token:', Boolean(headers['X-Token']))
     res = await fetch(url, { method, headers, body: body && JSON.stringify(body) })
   } catch {
     throw new ApiError(0)
