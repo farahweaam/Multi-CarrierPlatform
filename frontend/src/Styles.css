@@ -585,7 +585,10 @@ textarea:focus {
 }
 
 .card.narrow {
+  width: 100%;
   max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .card .form {
@@ -1274,14 +1277,18 @@ th.col-action {
 .shipment-tools-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: max-content;
 }
 
 .shipment-tools-actions .btn {
-  min-height: 40px;
-  padding: 10px 18px;
+  min-height: 36px;
+  padding: 8px 12px;
   border-radius: 8px;
+  flex-shrink: 0;
 }
 
 .shipment-tools-actions select,
@@ -1295,14 +1302,26 @@ th.col-action {
 }
 
 @media (max-width: 700px) {
-  .shipment-tools .card-head,
-  .shipment-tools-actions {
+  .shipment-tools .card-head {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .shipment-tools-actions .btn,
-  .shipment-tools-actions select,
+  .shipment-tools-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    align-items: center;
+  }
+
+  .shipment-tools-actions .btn {
+    width: auto;
+  }
+
+  .shipment-tools-actions select {
+    width: auto;
+  }
+
   .shipment-tools .card-head select {
     width: 100%;
   }
@@ -1434,4 +1453,177 @@ th.col-action {
   visibility: visible !important;
   opacity: 1 !important;
   color: #17243b;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+
+.modal {
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+}
+
+.modal h2 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.modal p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.modal {
+  padding: 16px 20px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  gap: 8px;
+}
+
+.modal h2 {
+  margin: 0 0 6px !important;
+}
+
+.modal p {
+  margin: 0 !important;
+}
+
+.modal-actions {
+  margin-top: 12px !important;
+}
+
+.pickup-history-modal {
+  width: 1100px !important;
+  max-width: 96vw !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 28px !important;
+  box-sizing: border-box;
+}
+
+.pickup-history-modal .table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.pickup-history-modal table {
+  width: 100%;
+  min-width: 850px;
+  table-layout: fixed;
+}
+
+.pickup-history-modal th,
+.pickup-history-modal td {
+  padding: 14px 12px;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.pickup-history-modal th:nth-child(1),
+.pickup-history-modal td:nth-child(1) {
+  width: 18%;
+}
+
+.pickup-history-modal th:nth-child(2),
+.pickup-history-modal td:nth-child(2) {
+  width: 24%;
+}
+
+.pickup-history-modal th:nth-child(3),
+.pickup-history-modal td:nth-child(3) {
+  width: 23%;
+}
+
+.pickup-history-modal th:nth-child(4),
+.pickup-history-modal td:nth-child(4) {
+  width: 35%;
+}
+/* Scheduled Pickups table layout */
+.consolidations-section .table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.consolidations-section table {
+  width: 100%;
+  min-width: 1050px;
+  table-layout: auto;
+}
+
+.consolidations-section th,
+.consolidations-section td {
+  padding: 14px 12px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* Keep all pickup action buttons in one horizontal row */
+.pickup-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: max-content;
+  min-width: max-content;
+}
+
+.pickup-row-actions .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 8px 12px;
+}
+/* Compact Shipments page card */
+.shipments-page-card {
+  width: fit-content !important;
+  max-width: 100%;
+  align-self: flex-start;
+}
+
+/* Let tables use their natural content width */
+.shipments-page-card > .table-wrap {
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.shipments-page-card table {
+  width: max-content;
+  min-width: 1000px;
+  table-layout: auto;
+}
+
+/* Scheduled Pickups needs room for its action buttons */
+.shipments-page-card {
+  width: fit-content !important;
+  max-width: 100%;
+  align-self: center;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Keep action buttons together */
+.pickup-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
+.pickup-row-actions .btn {
+  flex-shrink: 0;
 }

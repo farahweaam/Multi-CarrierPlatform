@@ -20,6 +20,8 @@ public class DataStore {
     public final Map<String, Address> addresses =
             new ConcurrentHashMap<>();
 
+    public final List<PickupAuditEntry> pickupAuditHistory =
+            new CopyOnWriteArrayList<>();
     // Mutable shipment collection
     public final List<Shipment> shipments =
             new CopyOnWriteArrayList<>(List.of(
@@ -40,4 +42,14 @@ public class DataStore {
     public final Map<String, CourierReservation> courierReservations =
             new ConcurrentHashMap<>();
 
+    public final Map<String, PickupRequest> pickupRequests =
+            new ConcurrentHashMap<>();
+
+    public final Map<String, Driver> drivers =
+            new ConcurrentHashMap<>();
+    public DataStore() {
+        drivers.put("D1", new Driver("D1", "Ahmed Hassan"));
+        drivers.put("D2", new Driver("D2", "Omar Ali"));
+        drivers.put("D3", new Driver("D3", "Mohamed Samir"));
+    }
 }

@@ -24,6 +24,10 @@ export default function Dashboard({ session, path, onLogout }) {
   const [pickupFor, setPickupFor] = useState(null)
   const [labelFor, setLabelFor] = useState(null)
   const [reservations, setReservations] = useState({})
+  const [rescheduleFor, setRescheduleFor] = useState(null)
+ const [confirmAction, setConfirmAction] = useState(null)
+const [pickupHistory, setPickupHistory] = useState(null)
+
   const token = session.token
 
   function notify(text, type = 'ok') {
@@ -41,31 +45,45 @@ export default function Dashboard({ session, path, onLogout }) {
     return false
   }
 
-  async function load() {
-    setLoading(true)
-    setLoadError('')
-    try {
-      const [actions, shipments, addresses] = await Promise.all([
-        api('/api/shipments/actions', { token }),
-        api('/api/shipments', { token }),
-        api('/api/addresses', { token }),
-      ])
 
-      const consolidations = actions.createShipment
-        ? await api('/api/shipments/consolidations', { token })
-        : []
+async function load() {
+  setLoading(true)
+  setLoadError('')
 
-     const reservations = await api('/api/shipments/couriers', { token })
+  try {
+    const [actions, shipments] = await Promise.all([
+      api('/api/shipments/actions', { token }),
+      api('/api/shipments', { token }),
+    ])
 
-     setReservations(reservations)
-     setData({ actions, shipments, addresses, consolidations })
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return onLogout()
-      setLoadError(friendlyError(e))
-    } finally {
-      setLoading(false)
-    }
+    const isDispatcher =
+      actions.schedulePickup && !actions.createShipment
+
+    const addresses = isDispatcher
+      ? []
+      : await api('/api/addresses', { token })
+
+    const consolidations = actions.createShipment
+      ? await api('/api/shipments/consolidations', { token })
+      : []
+
+    const reservations = await api('/api/shipments/couriers', { token })
+
+    const pickups = actions.schedulePickup
+      ? await api('/api/pickups', { token })
+      : []
+
+    setReservations(reservations)
+    setData({ actions, shipments, addresses, consolidations, pickups })
+
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return onLogout()
+    setLoadError(friendlyError(e))
+  } finally {
+    setLoading(false)
   }
+}
+
 
   useEffect(() => {
     load()
@@ -150,16 +168,110 @@ async function consolidateShipments(shipmentIds) {
   }
 }
 
-  async function schedulePickup(id, body) {
-    try {
-      await api(`/api/shipments/${id}/pickup`, { method: 'POST', body, token })
-      notify('Pickup scheduled')
-      return true
-    } catch (e) {
-      handleError(e)
-      return false
-    }
+
+async function schedulePickup(id, body) {
+  try {
+    const pickup = await api(`/api/pickups/${id}`, {
+      method: 'POST',
+      body,
+      token
+    })
+console.log('Pickup request has token:', Boolean(token))
+    const pickups = await api('/api/pickups', { token })
+
+    setData((d) => ({ ...d, pickups }))
+
+    notify(`Pickup scheduled! Assigned driver: ${pickup.driverName}`)
+
+    return true
+  } catch (e) {
+    handleError(e)
+    return false
   }
+}
+
+async function refreshPickupData() {
+  const [pickups, shipments] = await Promise.all([
+    api('/api/pickups', { token }),
+    api('/api/shipments', { token })
+  ])
+
+  setData((d) => ({ ...d, pickups, shipments }))
+}
+
+async function reschedulePickup(id, body) {
+  try {
+    await api(`/api/pickups/${id}`, {
+      method: 'PUT',
+      body,
+      token
+    })
+
+    await refreshPickupData()
+    setRescheduleFor(null)
+    notify('Pickup rescheduled successfully')
+    return true
+  } catch (e) {
+    handleError(e)
+    return false
+  }
+}
+
+async function cancelPickup(id) {
+  try {
+    await api(`/api/pickups/${id}/cancel`, {
+      method: 'POST',
+      token
+    })
+    await refreshPickupData()
+    notify('Pickup cancelled successfully')
+    setConfirmAction(null)
+  } catch (e) {
+    handleError(e)
+  }
+}
+
+
+async function confirmPickup(id) {
+  try {
+    await api(`/api/pickups/${id}/confirm`, {
+      method: 'POST',
+      token
+    })
+
+    await refreshPickupData()
+    notify('Pickup confirmed successfully')
+    setConfirmAction(null)
+  } catch (e) {
+    handleError(e)
+  }
+}
+
+async function loadPickupHistory(id) {
+  try {
+    const history = await api(`/api/pickups/${id}/history`, { token })
+    setPickupHistory({ pickupId: id, entries: history })
+  } catch (e) {
+    handleError(e, 'Could not load pickup history')
+  }
+}
+
+
+async function completePickup(id) {
+  try {
+    await api(`/api/pickups/${id}/complete`, {
+      method: 'POST',
+      token
+    })
+    await refreshPickupData()
+    notify('Pickup completed successfully')
+    setConfirmAction(null)
+  } catch (e) {
+    handleError(e)
+  }
+}
+
+
 
   async function generateShipmentLabel(id) {
     try {
@@ -189,8 +301,16 @@ async function consolidateShipments(shipmentIds) {
   }
 
   const initials = session.email.slice(0, 2).toUpperCase()
-  const nav = NAV.filter((n) => !n.need || data?.actions?.[n.need])
+  const isDispatcher =
+    data?.actions?.schedulePickup && !data?.actions?.createShipment
 
+  const isCustomer =
+    !data?.actions?.schedulePickup && !data?.actions?.createShipment
+  const nav = NAV.filter((n) => {
+    if (n.need && !data?.actions?.[n.need]) return false
+    if (n.path === '/addresses' && isDispatcher) return false
+    return true
+  })
   return (
     <div className="app">
       <aside className="sidebar">
@@ -233,12 +353,32 @@ async function consolidateShipments(shipmentIds) {
           {data && !loading && (
             <>
               {path === '/overview' && <Overview data={data} />}
-              {path === '/shipments' && (<Shipments data={data} onPickup={setPickupFor} onClone={cloneShipment} onConsolidate={consolidateShipments} onGenerateLabel={generateShipmentLabel} onReserveCourier={reserveCourier} reservations={reservations} />)}
+             {path === '/shipments' && (
+               <Shipments
+                 data={data}
+                 onPickup={setPickupFor}
+                 onClone={cloneShipment}
+                 onConsolidate={consolidateShipments}
+                 onGenerateLabel={generateShipmentLabel}
+                 onReserveCourier={reserveCourier}
+                 reservations={reservations}
+                 onReschedule={setRescheduleFor}
+                 onCancelPickup={cancelPickup}
+                 onCompletePickup={completePickup}
+                 onConfirmPickup={(type, id) => setConfirmAction({ type, id })}
+                 onLoadPickupHistory={loadPickupHistory}
+               />
+             )}
               {path === '/new-shipment' && (
                 <NewShipment data={data} onCreate={createShipment} />
               )}
               {path === '/addresses' && (
-                <Addresses data={data} onAdd={addAddress} onDelete={deleteAddress} />
+                <Addresses
+                  data={data}
+                  onAdd={addAddress}
+                  onDelete={deleteAddress}
+                  isCustomer={isCustomer}
+                />
               )}
             </>
           )}
@@ -254,7 +394,118 @@ async function consolidateShipments(shipmentIds) {
           }}
         />
       )}
+  {rescheduleFor && (
+    <ReschedulePickupModal
+      pickup={rescheduleFor}
+      onClose={() => setRescheduleFor(null)}
+      onSubmit={reschedulePickup}
+    />
+  )}
       {labelFor && <ShipmentLabelModal label={labelFor} onClose={() => setLabelFor(null)} />}
+
+{confirmAction && (
+  <div
+    className="overlay"
+    onClick={() => setConfirmAction(null)}
+  >
+    <div
+      className="modal"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <h2>
+        {confirmAction.type === 'cancel'
+          ? 'Cancel Pickup?'
+          : 'Complete Pickup?'}
+      </h2>
+
+
+<p className="muted">
+  {confirmAction.type === 'confirm'
+    ? 'Are you sure you want to confirm this pickup? The assigned driver will proceed with the scheduled collection.'
+    : confirmAction.type === 'cancel'
+      ? 'Are you sure you want to cancel this pickup? The assigned driver will become available again.'
+      : 'Are you sure this pickup has been completed? This will update the shipment status.'}
+</p>
+
+
+      <div className="modal-actions">
+        <button
+          className="btn"
+          onClick={() => setConfirmAction(null)}
+        >
+          Go Back
+        </button>
+
+
+<button
+  className={confirmAction.type === 'cancel'
+    ? 'btn btn-danger'
+    : 'btn btn-primary'}
+  onClick={() => {
+    if (confirmAction.type === 'confirm') {
+      confirmPickup(confirmAction.id)
+    } else if (confirmAction.type === 'cancel') {
+      cancelPickup(confirmAction.id)
+    } else if (confirmAction.type === 'complete') {
+      completePickup(confirmAction.id)
+    }
+  }}
+>
+  {confirmAction.type === 'confirm'
+    ? 'Yes, Confirm Pickup'
+    : confirmAction.type === 'cancel'
+      ? 'Yes, Cancel Pickup'
+      : 'Yes, Complete Pickup'}
+</button>
+
+      </div>
+    </div>
+  </div>
+)}
+{pickupHistory && (
+  <div className="overlay" onClick={() => setPickupHistory(null)}>
+    <div className="modal pickup-history-modal" onClick={(e) => e.stopPropagation()}>
+      <h2>Pickup Audit History</h2>
+
+      {pickupHistory.entries.length === 0 ? (
+        <p className="muted">No history recorded yet.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Operation</th>
+                <th>Performed by</th>
+                <th>Date and time</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pickupHistory.entries.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{entry.operation}</td>
+                  <td>{entry.performedBy}</td>
+                  <td>{new Date(entry.timestamp).toLocaleString()}</td>
+                  <td>{entry.details}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="modal-actions">
+        <button
+          className="btn btn-primary"
+          onClick={() => setPickupHistory(null)}
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
       {toast && <div className={'toast toast-' + toast.type}>{toast.text}</div>}
     </div>
   )
@@ -365,7 +616,20 @@ function ShipmentTable({ rows, onClone, selectedIds, onToggleSelect }) {
 }
 
 
-function Shipments({ data, onPickup, onClone, onConsolidate, onGenerateLabel, onReserveCourier, reservations }) {
+function Shipments({
+  data,
+  onPickup,
+  onClone,
+  onConsolidate,
+  onGenerateLabel,
+  onReserveCourier,
+  reservations,
+  onReschedule,
+  onCancelPickup,
+  onCompletePickup,
+  onConfirmPickup,
+    onLoadPickupHistory
+}) {
   const [query, setQuery] = useState('')
   const [selectedIds, setSelectedIds] = useState([])
   const [serviceShipmentId, setServiceShipmentId] = useState(data.shipments[0]?.id || '')
@@ -404,7 +668,7 @@ async function handleConsolidate() {
   const activeServiceShipment = rows.find((s) => s.id === serviceShipmentId) || rows[0]
 
   return (
-    <div className="card">
+    <div className="card shipments-page-card">
       <div className="card-head">
         <h2>
           All shipments <span className="count">{rows.length}</span>
@@ -461,9 +725,12 @@ async function handleConsolidate() {
               ))}
             </select>
           </div>
-          <div className="shipment-tools-actions">
-            {onPickup && (
-              <button className="btn btn-small btn-primary" onClick={() => onPickup(activeServiceShipment)}>
+          <div className="pickup-row-actions">
+            {data.actions.schedulePickup && onPickup && (
+              <button
+                className="btn btn-small btn-primary"
+                onClick={() => onPickup(activeServiceShipment)}
+              >
                 Schedule pickup
               </button>
             )}
@@ -472,7 +739,7 @@ async function handleConsolidate() {
                 Generate label
               </button>
             )}
-            {onReserveCourier && (
+            {data.actions.createShipment && onReserveCourier && (
               reservations?.[activeServiceShipment.id] ? (
                 <span className="muted">{reservations[activeServiceShipment.id].courierName} · Reserved</span>
               ) : (
@@ -491,6 +758,119 @@ async function handleConsolidate() {
           </div>
         </section>
       )}
+
+{data.actions.schedulePickup && (
+  <section className="consolidations-section">
+    <h3>Scheduled Pickups</h3>
+
+    {!data.pickups || data.pickups.length === 0 ? (
+      <p className="muted">No pickups scheduled yet.</p>
+    ) : (
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Shipment</th>
+              <th>Driver</th>
+              <th>Date</th>
+              <th>Time window</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {data.pickups.map((pickup) => {
+              const shipment = data.shipments.find(
+                (s) => s.id === pickup.shipmentId
+              )
+
+              return (
+                <tr key={pickup.id}>
+                  <td>{shipment?.reference || pickup.shipmentId}</td>
+                  <td>{pickup.driverName}</td>
+                  <td>{pickup.date}</td>
+                  <td>{pickup.window}</td>
+                  <td>
+                    <span className="badge">{pickup.status}</span>
+                  </td>
+
+<td>
+  <div className="shipment-tools-actions">
+    {pickup.status === 'SCHEDULED' && (
+      <>
+        <button
+          className="btn btn-small btn-primary"
+          onClick={() => onConfirmPickup('confirm', pickup.id)}
+        >
+          Confirm
+        </button>
+
+        <button
+          className="btn btn-small"
+          onClick={() => onReschedule(pickup)}
+        >
+          Reschedule
+        </button>
+
+        <button
+          className="btn btn-small btn-danger"
+          onClick={() => onConfirmPickup('cancel', pickup.id)}
+        >
+          Cancel
+        </button>
+      </>
+    )}
+
+    {pickup.status === 'CONFIRMED' && (
+      <>
+        <button
+          className="btn btn-small"
+          onClick={() => onReschedule(pickup)}
+        >
+          Reschedule
+        </button>
+
+        <button
+          className="btn btn-small btn-danger"
+          onClick={() => onConfirmPickup('cancel', pickup.id)}
+        >
+          Cancel
+        </button>
+
+        <button
+          className="btn btn-small btn-primary"
+          onClick={() => onConfirmPickup('complete', pickup.id)}
+        >
+          Complete
+        </button>
+      </>
+    )}
+
+    {(pickup.status === 'CANCELLED' ||
+      pickup.status === 'COMPLETED') && (
+      <span className="muted">No actions available</span>
+    )}
+
+    <button
+      className="btn btn-small"
+      onClick={() => onLoadPickupHistory(pickup.id)}
+    >
+      History
+    </button>
+  </div>
+</td>
+
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+)}
+
         {data.actions.createShipment && (
           <div className="consolidations-section">
             <h3>Consolidated Shipments</h3>
@@ -678,13 +1058,25 @@ function NewShipment({ data, onCreate }) {
 
 /* ---------- Address book ---------- */
 
-function Addresses({ data, onAdd, onDelete }) {
-  const [form, setForm] = useState({ type: 'SENDER', name: '', street: '', city: '' })
-  const [filter, setFilter] = useState('ALL')
-  const [busy, setBusy] = useState(false)
-  const set = (f) => (e) => setForm({ ...form, [f]: e.target.value })
+function Addresses({ data, onAdd, onDelete, isCustomer }) {
+ const [form, setForm] = useState({
+   type: isCustomer ? 'RECIPIENT' : 'SENDER',
+   name: '',
+   street: '',
+   city: ''
+ })
 
-  const list = data.addresses.filter((a) => filter === 'ALL' || a.type === filter)
+ const [filter, setFilter] = useState(isCustomer ? 'RECIPIENT' : 'ALL')
+ const [busy, setBusy] = useState(false)
+
+ const set = (f) => (e) =>
+   setForm({ ...form, [f]: e.target.value })
+
+ const list = data.addresses.filter((a) =>
+   isCustomer
+     ? a.type === 'RECIPIENT'
+     : filter === 'ALL' || a.type === filter
+ )
 
   async function submit(e) {
     e.preventDefault()
@@ -701,6 +1093,7 @@ function Addresses({ data, onAdd, onDelete }) {
           <h2>Add an address</h2>
         </div>
         <form onSubmit={submit} className="form">
+            {!isCustomer && (
           <div className="segmented">
             {['SENDER', 'RECIPIENT'].map((t) => (
               <button
@@ -713,6 +1106,7 @@ function Addresses({ data, onAdd, onDelete }) {
               </button>
             ))}
           </div>
+          )}
           <label>
             Name
             <input value={form.name} onChange={set('name')} placeholder="Full name or company" required />
@@ -736,13 +1130,19 @@ function Addresses({ data, onAdd, onDelete }) {
           <h2>
             Saved addresses <span className="count">{list.length}</span>
           </h2>
-          <div className="segmented">
-            {[['ALL', 'All'], ['SENDER', 'Senders'], ['RECIPIENT', 'Recipients']].map(([v, l]) => (
-              <button key={v} className={filter === v ? 'active' : ''} onClick={() => setFilter(v)}>
-                {l}
-              </button>
-            ))}
-          </div>
+          {!isCustomer && (
+            <div className="segmented">
+              {[['ALL', 'All'], ['SENDER', 'Senders'], ['RECIPIENT', 'Recipients']].map(([v, l]) => (
+                <button
+                  key={v}
+                  className={filter === v ? 'active' : ''}
+                  onClick={() => setFilter(v)}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {list.length === 0 ? (
           <Empty title="No addresses" text="Saved addresses will appear here." />
@@ -866,6 +1266,87 @@ function Empty({ title, text, action }) {
       <strong>{title}</strong>
       <p className="muted">{text}</p>
       {action}
+    </div>
+  )
+}
+
+
+
+
+
+
+
+function ReschedulePickupModal({ pickup, onClose, onSubmit }) {
+  const [form, setForm] = useState({
+    date: pickup.date,
+    window: pickup.window
+  })
+
+  const [busy, setBusy] = useState(false)
+  const today = new Date().toISOString().slice(0, 10)
+
+  async function submit(e) {
+    e.preventDefault()
+    setBusy(true)
+    await onSubmit(pickup.id, form)
+    setBusy(false)
+  }
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h2>Reschedule pickup</h2>
+
+        <p className="muted">
+          Assigned driver: {pickup.driverName}
+        </p>
+
+        <form onSubmit={submit} className="form">
+          <label>
+            New pickup date
+            <input
+              type="date"
+              min={today}
+              value={form.date}
+              onChange={(e) =>
+                setForm({ ...form, date: e.target.value })
+              }
+              required
+            />
+          </label>
+
+          <label>
+            New time window
+            <select
+              value={form.window}
+              onChange={(e) =>
+                setForm({ ...form, window: e.target.value })
+              }
+            >
+              <option value="MORNING">Morning (8:00 – 12:00)</option>
+              <option value="AFTERNOON">Afternoon (12:00 – 17:00)</option>
+              <option value="EVENING">Evening (17:00 – 20:00)</option>
+            </select>
+          </label>
+
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+            >
+              {busy ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }
