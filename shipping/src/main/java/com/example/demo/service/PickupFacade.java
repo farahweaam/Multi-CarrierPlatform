@@ -26,6 +26,7 @@ public class PickupFacade {
         this.invoker = new PickupCommandInvoker();
     }
 
+
     public synchronized PickupRequest schedulePickup(
             String shipmentId,
             LocalDate date,
@@ -33,6 +34,20 @@ public class PickupFacade {
             String performedBy
     ) {
         Shipment shipment = findShipment(shipmentId);
+
+        // A member of a consolidation cannot be picked up individually.
+        boolean belongsToConsolidation =
+                store.consolidations.values().stream()
+                        .anyMatch(group ->
+                                group.shipmentIds().contains(shipmentId));
+
+        if (belongsToConsolidation) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This shipment belongs to a consolidation group. " +
+                            "Please schedule pickup for the entire group."
+            );
+        }
 
         if (shipment.status() != ShipmentStatus.CREATED) {
             throw new ResponseStatusException(
@@ -43,27 +58,87 @@ public class PickupFacade {
 
         validateShipment(shipment);
 
+        return createPickup(
+                List.of(shipmentId),
+                null,
+                date,
+                window,
+                performedBy
+        );
+    }
+
+    public synchronized PickupRequest scheduleConsolidatedPickup(
+            String consolidationId,
+            LocalDate date,
+            String window,
+            String performedBy
+    ) {
+        ConsolidatedShipment group =
+                store.consolidations.get(consolidationId);
+
+        if (group == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Consolidation group not found."
+            );
+        }
+
+        List<Shipment> shipments = group.shipmentIds().stream()
+                .map(this::findShipment)
+                .toList();
+
+        for (Shipment shipment : shipments) {
+            if (shipment.status() != ShipmentStatus.CREATED) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "All shipments in the group must have CREATED status."
+                );
+            }
+
+            validateShipment(shipment);
+        }
+
+        return createPickup(
+                group.shipmentIds(),
+                group.id(),
+                date,
+                window,
+                performedBy
+        );
+    }
+
+    private PickupRequest createPickup(
+            List<String> shipmentIds,
+            String consolidationId,
+            LocalDate date,
+            String window,
+            String performedBy
+    ) {
         boolean alreadyActive = store.pickupRequests.values().stream()
-                .anyMatch(p -> p.getShipmentId().equals(shipmentId)
-                        && isActive(p));
+                .anyMatch(p -> isActive(p) &&
+                        p.getShipmentIds().stream().anyMatch(shipmentIds::contains));
 
         if (alreadyActive) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "This shipment already has an active pickup."
+                    "One or more shipments already have an active pickup."
             );
         }
 
         validateDateAndWindow(date, window);
 
+        Driver assignedDriver = null;
+
         List<Driver> availableDrivers = store.drivers.values().stream()
-                .filter(Driver::isAvailable)
                 .sorted(Comparator.comparing(Driver::getId))
                 .toList();
 
-        Driver assignedDriver = null;
-
         for (Driver driver : availableDrivers) {
+
+            if (hasScheduleConflict(driver, date, window)) {
+                continue;
+            }
+
             if (driver.assign()) {
                 assignedDriver = driver;
                 break;
@@ -73,14 +148,15 @@ public class PickupFacade {
         if (assignedDriver == null) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "No available drivers. Driver capacity is full."
+                    "No drivers available for this date and time window."
             );
         }
 
         try {
             SchedulePickupCommand command = new SchedulePickupCommand(
                     store,
-                    shipmentId,
+                    shipmentIds,
+                    consolidationId,
                     date,
                     window,
                     assignedDriver
@@ -90,16 +166,22 @@ public class PickupFacade {
 
             PickupRequest pickup = command.getResult();
 
+            String description = consolidationId == null
+                    ? "Individual pickup scheduled."
+                    : "Consolidated pickup scheduled for group " +
+                    consolidationId + " covering " +
+                    shipmentIds.size() + " shipments.";
+
             recordAudit(
                     pickup,
                     "SCHEDULE",
                     performedBy,
-                    "Pickup scheduled for " + date +
-                            " during " + window +
-                            ". Driver: " + assignedDriver.getName()
+                    description + " Driver: " + assignedDriver.getName()
             );
 
+            assignedDriver.release();
             return pickup;
+
 
         } catch (RuntimeException e) {
             assignedDriver.release();
@@ -107,6 +189,32 @@ public class PickupFacade {
         }
     }
 
+    public List<PickupRequest> getDriverPickups(String driverId) {
+
+        return store.pickupRequests.values().stream()
+                .filter(p -> p.getDriverId().equals(driverId))
+                .sorted(Comparator.comparing(PickupRequest::getDate))
+                .toList();
+    }
+    public synchronized PickupRequest completeDriverPickup(
+            String pickupId,
+            String driverId,
+            String performedBy
+    ) {
+        PickupRequest pickup = findPickup(pickupId);
+
+        if (!pickup.getDriverId().equals(driverId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only complete pickups assigned to you."
+            );
+        }
+
+        return completePickup(pickupId, performedBy);
+    }
+    public String getDriverIdForEmail(String email) {
+        return store.driverAccounts.get(email);
+    }
     public synchronized PickupRequest confirmPickup(
             String pickupId,
             String performedBy
@@ -189,6 +297,7 @@ public class PickupFacade {
         return pickup;
     }
 
+
     public synchronized PickupRequest completePickup(
             String pickupId,
             String performedBy
@@ -202,11 +311,14 @@ public class PickupFacade {
             );
         }
 
-        Shipment shipment = findShipment(pickup.getShipmentId());
+        List<Shipment> shipments = pickup.getShipmentIds().stream()
+                .map(this::findShipment)
+                .toList();
+
         Driver driver = findDriver(pickup.getDriverId());
 
         CompletePickupCommand command =
-                new CompletePickupCommand(pickup, shipment, driver);
+                new CompletePickupCommand(pickup, shipments, driver);
 
         invoker.executeCommand(command);
 
@@ -214,11 +326,14 @@ public class PickupFacade {
                 pickup,
                 "COMPLETE",
                 performedBy,
-                "Shipment collected by " + driver.getName()
+                "Pickup completed by " + driver.getName() +
+                        ". Number of shipments collected: " +
+                        shipments.size()
         );
 
         return pickup;
     }
+
 
     public List<PickupRequest> getAllPickups() {
         return store.pickupRequests.values().stream().toList();
@@ -238,36 +353,97 @@ public class PickupFacade {
     }
 
 
+
     private void validateShipment(Shipment shipment) {
 
+        // 1. Validate sender address
         Address sender = store.addresses.get(shipment.senderAddressId());
+
+        if (sender == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Sender address does not exist."
+            );
+        }
+
+        if (!shipment.merchantEmail().equals(sender.ownerEmail()) ||
+                !"SENDER".equals(sender.type())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid sender address or ownership."
+            );
+        }
+
+        // 2. Validate recipient address
+        // 2. Validate recipient address
         Address recipient = store.addresses.get(shipment.recipientAddressId());
 
-        System.out.println("===== PICKUP VALIDATION =====");
-        System.out.println("Shipment: " + shipment.id());
-        System.out.println("Sender address ID: " + shipment.senderAddressId());
-        System.out.println("Recipient address ID: " + shipment.recipientAddressId());
-        System.out.println("Merchant email: " + shipment.merchantEmail());
-        System.out.println("Customer email: " + shipment.customerEmail());
-
-        System.out.println("Sender found: " + (sender != null));
-        System.out.println("Recipient found: " + (recipient != null));
-
-        if (sender != null) {
-            System.out.println("Sender type: " + sender.type());
-            System.out.println("Sender owner: " + sender.ownerEmail());
+        if (recipient == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Recipient address does not exist."
+            );
         }
 
-        if (recipient != null) {
-            System.out.println("Recipient type: " + recipient.type());
-            System.out.println("Recipient owner: " + recipient.ownerEmail());
+        if (!shipment.customerEmail().equals(recipient.ownerEmail()) ||
+                !"RECIPIENT".equals(recipient.type())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid recipient address or ownership."
+            );
         }
 
-        System.out.println("Weight: " + shipment.weightKg());
-        System.out.println("Dimensions: " + shipment.dimensions());
+        // 3. Validate weight
+        double weight = shipment.weightKg();
 
-        // Existing validation continues below...
+        if (!Double.isFinite(weight) || weight <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Shipment weight must be greater than zero."
+            );
+        }
+
+        if (weight > 30) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Shipment weight cannot exceed 30 kg per parcel."
+            );
+        }
+
+        // 4. Validate dimensions exist
+        ParcelDimensions dimensions = shipment.dimensions();
+
+        if (dimensions == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Shipment dimensions are required."
+            );
+        }
+
+        double length = dimensions.lengthCm();
+        double width = dimensions.widthCm();
+        double height = dimensions.heightCm();
+
+        // 5. Validate all dimensions are positive and finite
+        if (!Double.isFinite(length) || length <= 0 ||
+                !Double.isFinite(width) || width <= 0 ||
+                !Double.isFinite(height) || height <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "All parcel dimensions must be greater than zero."
+            );
+        }
+
+        // 6. Validate maximum dimension
+        if (length > 150 || width > 150 || height > 150) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "No parcel dimension can exceed 150 cm."
+            );
+        }
     }
+
 
 
     private boolean isActive(PickupRequest pickup) {
@@ -354,5 +530,18 @@ public class PickupFacade {
                     "Invalid pickup time window."
             );
         }
+    }
+    private boolean hasScheduleConflict(
+            Driver driver,
+            LocalDate date,
+            String window
+    ) {
+        return store.pickupRequests.values().stream()
+                .anyMatch(p ->
+                        p.getDriverId().equals(driver.getId()) &&
+                                p.getDate().equals(date) &&
+                                p.getWindow().equals(window) &&
+                                isActive(p)
+                );
     }
 }

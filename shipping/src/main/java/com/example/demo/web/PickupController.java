@@ -14,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
-
+import com.example.demo.model.Role;
 @RestController
 @RequestMapping("/api/pickups")
 public class PickupController {
@@ -66,6 +66,23 @@ public class PickupController {
 
         return pickupFacade.schedulePickup(
                 shipmentId,
+                LocalDate.parse(body.date()),
+                body.window(),
+                user.email()
+        );
+    }
+
+    @PostMapping("/consolidations/{consolidationId}")
+    public PickupRequest scheduleConsolidated(
+            @RequestHeader("X-Token") String token,
+            @PathVariable String consolidationId,
+            @RequestBody PickupBody body
+    ) {
+        User user = authenticate(token);
+        requirePickupPermission(user);
+
+        return pickupFacade.scheduleConsolidatedPickup(
+                consolidationId,
                 LocalDate.parse(body.date()),
                 body.window(),
                 user.email()
@@ -152,5 +169,48 @@ public class PickupController {
         requirePickupPermission(user);
 
         return pickupFacade.getPickupHistory(pickupId);
+    }
+    private String requireDriver(User user) {
+
+        if (user.role() != Role.DRIVER) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Driver access required."
+            );
+        }
+
+        String driverId = pickupFacade.getDriverIdForEmail(user.email());
+
+        if (driverId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No driver account is linked to this user."
+            );
+        }
+
+        return driverId;
+    }
+    @GetMapping("/my")
+    public List<PickupRequest> getMyPickups(
+            @RequestHeader("X-Token") String token
+    ) {
+        User user = authenticate(token);
+        String driverId = requireDriver(user);
+
+        return pickupFacade.getDriverPickups(driverId);
+    }
+    @PostMapping("/{pickupId}/driver-complete")
+    public PickupRequest driverComplete(
+            @RequestHeader("X-Token") String token,
+            @PathVariable String pickupId
+    ) {
+        User user = authenticate(token);
+        String driverId = requireDriver(user);
+
+        return pickupFacade.completeDriverPickup(
+                pickupId,
+                driverId,
+                user.email()
+        );
     }
 }

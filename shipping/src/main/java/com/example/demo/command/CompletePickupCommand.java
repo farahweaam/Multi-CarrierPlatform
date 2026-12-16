@@ -6,10 +6,12 @@ import com.example.demo.model.PickupRequest;
 import com.example.demo.model.Shipment;
 import com.example.demo.model.ShipmentStatus;
 
+import java.util.List;
+
 public class CompletePickupCommand implements PickupCommand {
 
     private final PickupRequest pickup;
-    private final Shipment shipment;
+    private final List<Shipment> shipments;
     private final Driver driver;
 
     public CompletePickupCommand(
@@ -17,17 +19,27 @@ public class CompletePickupCommand implements PickupCommand {
             Shipment shipment,
             Driver driver
     ) {
+        this(pickup, List.of(shipment), driver);
+    }
+
+    public CompletePickupCommand(
+            PickupRequest pickup,
+            List<Shipment> shipments,
+            Driver driver
+    ) {
         this.pickup = pickup;
-        this.shipment = shipment;
+        this.shipments = List.copyOf(shipments);
         this.driver = driver;
     }
 
     @Override
     public void execute() {
-        shipment.apply(
-                ShipmentStatus.PICKED_UP,
-                "Shipment picked up by " + driver.getName()
-        );
+        for (Shipment shipment : shipments) {
+            shipment.apply(
+                    ShipmentStatus.PICKED_UP,
+                    "Shipment picked up by " + driver.getName()
+            );
+        }
 
         pickup.complete();
         driver.release();

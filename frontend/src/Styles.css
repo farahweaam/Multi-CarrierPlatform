@@ -866,26 +866,7 @@ tbody tr:last-child td {
   gap: 10px;
 }
 
-.toast {
-  position: fixed;
-  right: 25px;
-  bottom: 25px;
-  z-index: 30;
-  padding: 13px 19px;
-  border-radius: 10px;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow: var(--shadow);
-}
 
-.toast-ok {
-  background: var(--ok);
-}
-
-.toast-error {
-  background: var(--err);
-}
 
 /* =========================================
    PERMISSION INDICATORS
@@ -1626,4 +1607,78 @@ th.col-action {
 
 .pickup-row-actions .btn {
   flex-shrink: 0;
+}
+
+/* Address Book Delete Button */
+.addr-actions .btn-danger {
+  background: #fff0f1;
+  color: #d63c50;
+  border: 1px solid #f5c2c9;
+  border-radius: 7px;
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 650;
+  transition: all 0.2s ease;
+}
+
+.addr-actions .btn-danger:hover {
+  background: #d63c50;
+  color: #ffffff;
+  border-color: #d63c50;
+  box-shadow: 0 2px 6px rgba(214, 60, 80, 0.18);
+}
+
+.form-error {
+  margin-top: 12px;
+  padding: 12px 15px;
+  border: 1px solid #f0b8b8;
+  border-radius: 8px;
+  background: #fff0f0;
+  color: #b42318;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pickup-shipment-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.pickup-shipment-list li {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.toast {
+  position: fixed !important;
+  top: 20px !important;
+  right: 20px !important;
+  bottom: auto !important;
+  z-index: 999999 !important;
+  padding: 16px 24px;
+  border-radius: 8px;
+  color: white !important;
+  font-size: 14px;
+  font-weight: 600;
+  max-width: 400px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.toast-ok {
+  background: #16a34a !important;
+}
+
+.toast-error {
+  background: #dc2626 !important;
+}
+.demo {
+  text-align: center;
+}
+
+.demo-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
 }

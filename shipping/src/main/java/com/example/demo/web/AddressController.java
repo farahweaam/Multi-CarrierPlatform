@@ -35,6 +35,25 @@ public class AddressController {
                 .toList();
     }
 
+    @GetMapping("/recipients")
+    public List<Address> availableRecipients(
+            @RequestHeader("X-Token") String token) {
+
+        User user = auth.currentUser(token);
+
+        if (user.role() != Role.ADMIN &&
+                user.role() != Role.MERCHANT) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot access shared recipient addresses"
+            );
+        }
+
+        return store.addresses.values().stream()
+                .filter(a -> "RECIPIENT".equals(a.type()))
+                .toList();
+    }
+
     @PostMapping
     public Address add(@RequestHeader("X-Token") String token, @RequestBody AddressRequest r) {
         User user = auth.currentUser(token);
