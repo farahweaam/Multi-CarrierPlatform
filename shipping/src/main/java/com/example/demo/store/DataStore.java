@@ -28,6 +28,9 @@ public class DataStore {
 
             ));
 
+    public final Map<String, String> driverAccounts =
+            new ConcurrentHashMap<>();
+
     // Stores consolidated shipment groups
     public final Map<String, ConsolidatedShipment> consolidations =
             new ConcurrentHashMap<>();
@@ -51,5 +54,8 @@ public class DataStore {
         drivers.put("D1", new Driver("D1", "Ahmed Hassan"));
         drivers.put("D2", new Driver("D2", "Omar Ali"));
         drivers.put("D3", new Driver("D3", "Mohamed Samir"));
+        driverAccounts.put("ahmed.driver@ship.com", "D1");
+        driverAccounts.put("omar.driver@ship.com", "D2");
+        driverAccounts.put("mohamed.driver@ship.com", "D3");
     }
 }

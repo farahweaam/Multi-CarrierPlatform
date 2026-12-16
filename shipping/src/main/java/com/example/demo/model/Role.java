@@ -1,3 +1,9 @@
-// Role.java
 package com.example.demo.model;
-public enum Role { MERCHANT, DISPATCHER, CUSTOMER, ADMIN }
+
+public enum Role {
+    MERCHANT,
+    DISPATCHER,
+    CUSTOMER,
+    ADMIN,
+    DRIVER
+}

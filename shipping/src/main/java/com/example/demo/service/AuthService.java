@@ -19,6 +19,29 @@ public class AuthService {
         // Demo staff accounts
         save("admin@ship.com", "admin123", Role.ADMIN);
         save("dispatch@ship.com", "dispatch123", Role.DISPATCHER);
+        saveDriver(
+                "ahmed.driver@ship.com",
+                "driver123",
+                "D1"
+        );
+
+        saveDriver(
+                "omar.driver@ship.com",
+                "driver123",
+                "D2"
+        );
+
+        saveDriver(
+                "mohamed.driver@ship.com",
+                "driver123",
+                "D3"
+        );
+        // Seeded test accounts
+        save("merchant@merchant.com", "123456", Role.MERCHANT);
+
+        save("test2@test.com", "123456", Role.CUSTOMER);
+
+        save("test@test.com", "123456", Role.CUSTOMER);
     }
 
     public void register(String email, String password, Role role) {
@@ -26,8 +49,12 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         if (role != Role.MERCHANT && role != Role.CUSTOMER)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        if (!save(email, password, role))
-            throw new ResponseStatusException(HttpStatus.CONFLICT); // email taken
+        if (!save(email, password, role)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This email is already registered. Please sign in or use another email."
+            );
+        }
     }
 
     private boolean save(String email, String password, Role role) {
@@ -48,5 +75,19 @@ public class AuthService {
         String email = token == null ? null : store.sessions.get(token);
         if (email == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return store.users.get(email);
+    }
+    private void saveDriver(
+            String email,
+            String password,
+            String driverId
+    ) {
+        User user = new User(
+                email,
+                encoder.encode(password),
+                Role.DRIVER
+        );
+
+        store.users.putIfAbsent(email, user);
+        store.driverAccounts.putIfAbsent(email, driverId);
     }
 }

@@ -73,6 +73,20 @@ public class ConsolidationService {
                 .toList();
 
         Shipment first = selected.get(0);
+        // Prevent consolidating shipments that already have active pickups.
+        boolean hasActivePickup = store.pickupRequests.values().stream()
+                .anyMatch(pickup ->
+                        (pickup.getStatus() == PickupStatus.SCHEDULED ||
+                                pickup.getStatus() == PickupStatus.CONFIRMED) &&
+                                pickup.getShipmentIds().stream().anyMatch(shipmentIds::contains)
+                );
+
+        if (hasActivePickup) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A shipment with an active pickup cannot be consolidated."
+            );
+        }
 
         for (Shipment shipment : selected) {
 
@@ -120,11 +134,17 @@ public class ConsolidationService {
             }
         }
 
+        double totalWeightKg = selected.stream()
+                .mapToDouble(Shipment::weightKg)
+                .sum();
+
         ConsolidatedShipment consolidated = new ConsolidatedShipment(
                 UUID.randomUUID().toString(),
                 first.merchantEmail(),
                 shipmentIds,
-                Instant.now()
+                Instant.now(),
+                totalWeightKg,
+                selected.size()
         );
 
         store.consolidations.put(consolidated.id(), consolidated);

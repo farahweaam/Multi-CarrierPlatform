@@ -15,6 +15,21 @@ public class PermissionService {
     }
 
     public PermissionStrategy forUser(User user) {
-        return strategies.get(user.role());
+
+        if (user == null) {
+            throw new IllegalArgumentException(
+                    "User is required."
+            );
+        }
+
+        PermissionStrategy strategy = strategies.get(user.role());
+
+        if (strategy == null) {
+            throw new IllegalStateException(
+                    "No permissions configured for role: " + user.role()
+            );
+        }
+
+        return strategy;
     }
 }

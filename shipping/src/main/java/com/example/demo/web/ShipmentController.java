@@ -84,7 +84,7 @@ public class ShipmentController {
 
         PermissionStrategy strategy = permissions.forUser(user);
 
-        if (!strategy.canSchedulePickup()) {
+        if (!strategy.canCreateShipment()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
 
@@ -94,14 +94,22 @@ public class ShipmentController {
                     "Shipment details are required"
             );
         }
+        // Validate that the customer exists and has the CUSTOMER role
+        User customer = store.users.get(request.customerEmail());
+
+        if (customer == null || customer.role() != Role.CUSTOMER) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "The customer email must belong to a registered customer account."
+            );
+        }
 
         // Validate sender address
-        Address sender = store.addresses.get(
-                request.senderAddressId()
-        );
+        Address sender = store.addresses.get(request.senderAddressId());
 
         if (sender == null ||
-                !sender.ownerEmail().equals(user.email()) ||
+                (user.role() != Role.ADMIN &&
+                        !sender.ownerEmail().equals(user.email())) ||
                 !"SENDER".equals(sender.type())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -110,16 +118,15 @@ public class ShipmentController {
         }
 
         // Validate recipient address
-        Address recipient = store.addresses.get(
-                request.recipientAddressId()
-        );
+        Address recipient = store.addresses.get(request.recipientAddressId());
 
         if (recipient == null ||
-                !recipient.ownerEmail().equals(user.email()) ||
-                !"RECIPIENT".equals(recipient.type())) {
+                !"RECIPIENT".equals(recipient.type()) ||
+                !recipient.ownerEmail().equals(request.customerEmail())) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Invalid recipient address"
+                    "The recipient address must belong to the selected customer."
             );
         }
 
@@ -156,6 +163,7 @@ public class ShipmentController {
             @PathVariable String id
     ) {
         User user = auth.currentUser(token);
+
 
         PermissionStrategy strategy = permissions.forUser(user);
 
@@ -207,6 +215,7 @@ public class ShipmentController {
             );
         }
 
+
         return consolidationService.consolidate(
                 user,
                 request.shipmentIds()
@@ -219,13 +228,21 @@ public class ShipmentController {
     ) {
         User user = auth.currentUser(token);
 
-        if (user.role() != Role.ADMIN && user.role() != Role.MERCHANT) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (user.role() != Role.ADMIN &&
+                user.role() != Role.MERCHANT &&
+                user.role() != Role.DISPATCHER) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You are not allowed to view consolidation groups."
+            );
         }
 
         return store.consolidations.values().stream()
-                .filter(c -> user.role() == Role.ADMIN ||
-                        c.merchantEmail().equals(user.email()))
+                .filter(c ->
+                        user.role() == Role.ADMIN ||
+                                c.merchantEmail().equals(user.email()) ||
+                                user.role() == Role.DISPATCHER
+                )
                 .toList();
     }
 
