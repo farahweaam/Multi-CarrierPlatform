@@ -41,4 +41,9 @@ public class AdminPermissions implements PermissionStrategy {
     public boolean canViewAssignedPickups() {
         return true;
     }
+
+    public boolean canCompareQuotes() {
+        return false;
+    }
+
 }

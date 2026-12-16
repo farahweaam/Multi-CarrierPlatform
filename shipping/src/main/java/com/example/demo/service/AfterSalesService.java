@@ -9,13 +9,12 @@ import java.util.*;
 
 @Service
 public class AfterSalesService {
-    private final DataStore store;
+    private final DataStore store = DataStore.getInstance();
     private final List<ClaimDesk> desks;
     private final Set<String> returns = new LinkedHashSet<>();
     private final List<ClaimProcessor.Result> claims = new ArrayList<>();
 
-    public AfterSalesService(DataStore store, List<ClaimDesk> desks) {
-        this.store = store;
+    public AfterSalesService(List<ClaimDesk> desks) {
         this.desks = desks;
     }
 

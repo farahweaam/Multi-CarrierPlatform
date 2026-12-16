@@ -18,11 +18,10 @@ import java.util.UUID;
 @Service
 public class PickupFacade {
 
-    private final DataStore store;
+    private final DataStore store= DataStore.getInstance();
     private final PickupCommandInvoker invoker;
 
-    public PickupFacade(DataStore store) {
-        this.store = store;
+    public PickupFacade() {
         this.invoker = new PickupCommandInvoker();
     }
 
@@ -154,7 +153,6 @@ public class PickupFacade {
 
         try {
             SchedulePickupCommand command = new SchedulePickupCommand(
-                    store,
                     shipmentIds,
                     consolidationId,
                     date,

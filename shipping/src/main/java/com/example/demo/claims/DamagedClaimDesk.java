@@ -1,6 +1,6 @@
 package com.example.demo.claims;
 
-import com.example.demo.model.*;
+
 import org.springframework.stereotype.Component;
 
 @Component

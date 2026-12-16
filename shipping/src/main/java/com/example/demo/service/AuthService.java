@@ -11,11 +11,10 @@ import java.util.UUID;
 
 @Service
 public class AuthService {
-    private final DataStore store;
+    private final DataStore store = DataStore.getInstance();
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public AuthService(DataStore store) {
-        this.store = store;
+    public AuthService() {
         // Demo staff accounts
         save("admin@ship.com", "admin123", Role.ADMIN);
         save("dispatch@ship.com", "dispatch123", Role.DISPATCHER);
@@ -37,7 +36,7 @@ public class AuthService {
                 "D3"
         );
         // Seeded test accounts
-        save("merchant@merchant.com", "123456", Role.MERCHANT);
+        save("merchant@shop.com", "123456", Role.MERCHANT);
 
         save("test2@test.com", "123456", Role.CUSTOMER);
 

@@ -41,4 +41,9 @@ public class CustomerPermissions implements PermissionStrategy {
     public boolean canViewAssignedPickups() {
         return false;
     }
+
+    public boolean canCompareQuotes() {
+        return false;
+    }
+
 }

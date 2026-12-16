@@ -44,4 +44,9 @@ public class DispatcherPermissions implements PermissionStrategy {
     public boolean canViewAssignedPickups() {
         return false;
     }
+
+    public boolean canCompareQuotes() {
+        return false;
+    }
+
 }

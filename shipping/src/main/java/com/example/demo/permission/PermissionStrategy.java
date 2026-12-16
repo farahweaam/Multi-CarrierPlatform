@@ -18,4 +18,7 @@ public interface PermissionStrategy {
     boolean canManagePickups();
 
     boolean canViewAssignedPickups();
+
+    public boolean canCompareQuotes();
+
 }

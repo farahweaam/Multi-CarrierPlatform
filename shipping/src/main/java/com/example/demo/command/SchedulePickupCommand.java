@@ -10,7 +10,7 @@ import java.util.List;
 
 public class SchedulePickupCommand implements PickupCommand {
 
-    private final DataStore store;
+    private final DataStore store = DataStore.getInstance();
     private final List<String> shipmentIds;
     private final String consolidationId;
     private final LocalDate date;
@@ -21,25 +21,22 @@ public class SchedulePickupCommand implements PickupCommand {
 
     // Individual pickup
     public SchedulePickupCommand(
-            DataStore store,
             String shipmentId,
             LocalDate date,
             String window,
             Driver driver
     ) {
-        this(store, List.of(shipmentId), null, date, window, driver);
+        this(List.of(shipmentId), null, date, window, driver);
     }
 
     // Consolidated pickup
     public SchedulePickupCommand(
-            DataStore store,
             List<String> shipmentIds,
             String consolidationId,
             LocalDate date,
             String window,
             Driver driver
     ) {
-        this.store = store;
         this.shipmentIds = List.copyOf(shipmentIds);
         this.consolidationId = consolidationId;
         this.date = date;

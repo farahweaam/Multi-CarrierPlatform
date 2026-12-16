@@ -16,11 +16,10 @@ public class AddressController {
     record AddressRequest(String type, String name, String street, String city) {}
 
     private final AuthService auth;
-    private final DataStore store;
+    private final DataStore store = DataStore.getInstance();
 
-    public AddressController(AuthService auth, DataStore store) {
+    public AddressController(AuthService auth) {
         this.auth = auth;
-        this.store = store;
     }
 
     @GetMapping

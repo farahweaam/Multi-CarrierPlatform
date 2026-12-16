@@ -43,4 +43,9 @@ public class DriverPermissions implements PermissionStrategy {
     public boolean canViewAssignedPickups() {
         return true;
     }
+
+    public boolean canCompareQuotes() {
+        return false;
+    }
+
 }

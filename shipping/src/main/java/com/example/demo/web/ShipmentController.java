@@ -25,25 +25,26 @@ public class ShipmentController {
             double weightKg,
             String service,
             List<String> contents,
-            ParcelDimensions dimensions
+            ParcelDimensions dimensions, 
+            double price,
+            String carrierName,
+            double shippingPrice
     ) {}
 
     record ConsolidationRequest(List<String> shipmentIds) {}
     record CourierRequest(String courierName) {}
     private final AuthService auth;
     private final PermissionService permissions;
-    private final DataStore store;
+    private final DataStore store = DataStore.getInstance();
     private final ConsolidationService consolidationService;
 
     public ShipmentController(
             AuthService auth,
             PermissionService permissions,
-            DataStore store,
             ConsolidationService consolidationService
     ) {
         this.auth = auth;
         this.permissions = permissions;
-        this.store = store;
         this.consolidationService = consolidationService;
     }
 
@@ -141,6 +142,9 @@ public class ShipmentController {
                     .service(request.service())
                     .contents(request.contents())
                     .dimensions(request.dimensions())
+                    .price(request.price())
+                    .carrierName(request.carrierName())
+                    .shippingPrice(request.shippingPrice())
                     .build();
 
             store.shipments.add(shipment);
@@ -288,7 +292,8 @@ public class ShipmentController {
                 shipment.service(),
                 shipment.contents(),
                 shipment.dimensions(),
-                java.time.Instant.now()
+                java.time.Instant.now(), 
+                shipment.carrierName()
         );
 
         store.shipmentLabels.put(shipment.id(), label);

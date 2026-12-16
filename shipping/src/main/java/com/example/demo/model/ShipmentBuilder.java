@@ -16,6 +16,9 @@ public class ShipmentBuilder {
     private String service;
     private List<String> contents;
     private ParcelDimensions dimensions;
+    private double price;
+    private double shippingPrice;
+    private String carrierName;
 
     public ShipmentBuilder id(String id) {
         this.id = id;
@@ -67,6 +70,21 @@ public class ShipmentBuilder {
         return this;
     }
 
+    public ShipmentBuilder price(double price) {
+        this.price = price;
+        return this;
+    }
+
+    public ShipmentBuilder shippingPrice(double shippingPrice) {
+        this.shippingPrice = shippingPrice;
+        return this;
+    }
+
+    public ShipmentBuilder carrierName(String carrierName) {
+        this.carrierName = carrierName;
+        return this;
+    }
+
     public Shipment build() {
 
         if (merchantEmail == null || merchantEmail.isBlank()) {
@@ -96,8 +114,7 @@ public class ShipmentBuilder {
 
         if (contents == null || contents.isEmpty() ||
                 contents.stream().anyMatch(
-                        item -> item == null || item.isBlank()
-                )) {
+                        item -> item == null || item.isBlank())) {
             throw new IllegalArgumentException("Shipment contents are required");
         }
 
@@ -109,8 +126,7 @@ public class ShipmentBuilder {
                 !Double.isFinite(dimensions.widthCm()) ||
                 !Double.isFinite(dimensions.heightCm())) {
             throw new IllegalArgumentException(
-                    "Valid parcel dimensions are required"
-            );
+                    "Valid parcel dimensions are required");
         }
 
         if (id == null || id.isBlank()) {
@@ -119,8 +135,18 @@ public class ShipmentBuilder {
 
         if (reference == null || reference.isBlank()) {
             throw new IllegalArgumentException(
-                    "Shipment reference is required"
-            );
+                    "Shipment reference is required");
+        }
+
+        if (price <= 0 || !Double.isFinite(price)) {
+            throw new IllegalArgumentException("Price must be positive");
+        }
+
+        if (carrierName == null || carrierName.isBlank()) {
+            {
+                throw new IllegalArgumentException(
+                        "Carrier name is required");
+            }
         }
 
         return new Shipment(
@@ -133,7 +159,9 @@ public class ShipmentBuilder {
                 weightKg,
                 service,
                 contents,
-                dimensions
-        );
+                dimensions,
+                price,
+                carrierName,
+                shippingPrice);
     }
 }

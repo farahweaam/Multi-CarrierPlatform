@@ -17,15 +17,14 @@ public class TrackingController {
     private final TrackingService tracking;
     private final PermissionService permissions;
     private final CustomerNotifier notifier;
-    private final DataStore store;
+    private final DataStore store = DataStore.getInstance();
 
     public TrackingController(AuthService auth, TrackingService tracking, PermissionService permissions,
-                              CustomerNotifier notifier, DataStore store) {
+                              CustomerNotifier notifier) {
         this.auth = auth;
         this.tracking = tracking;
         this.permissions = permissions;
         this.notifier = notifier;
-        this.store = store;
     }
 
     @GetMapping

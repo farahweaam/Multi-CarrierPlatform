@@ -17,14 +17,13 @@ public class AfterSalesController {
     private final AuthService auth;
     private final AfterSalesService service;
     private final PermissionService permissions;
-    private final DataStore store;
+    private final DataStore store = DataStore.getInstance();
 
     public AfterSalesController(AuthService auth, AfterSalesService service,
-                                PermissionService permissions, DataStore store) {
+                                PermissionService permissions) {
         this.auth = auth;
         this.service = service;
         this.permissions = permissions;
-        this.store = store;
     }
 
     private Shipment find(String token, String id) {

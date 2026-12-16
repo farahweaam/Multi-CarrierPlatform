@@ -13,10 +13,10 @@ import java.util.*;
 @Service
 public class ConsolidationService {
 
-    private final DataStore store;
+    private final DataStore store= DataStore.getInstance();
 
-    public ConsolidationService(DataStore store) {
-        this.store = store;
+    public ConsolidationService() {
+        
     }
 
     public synchronized ConsolidatedShipment consolidate(

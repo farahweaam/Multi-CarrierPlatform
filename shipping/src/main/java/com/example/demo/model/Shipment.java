@@ -24,6 +24,9 @@ public class Shipment {
     private final String service;
     private final List<String> contents;
     private final ParcelDimensions dimensions;
+    private final double price;
+    private final String carrierName;
+    private final double shippingCost;
 
     // State pattern
     private ShipmentState state = new CreatedState();
@@ -32,7 +35,7 @@ public class Shipment {
     private final List<TrackingEvent> history = new ArrayList<>();
 
     // Original constructor kept for compatibility
-    public Shipment(String id, String merchantEmail, String customerEmail) {
+    public Shipment(String id, String merchantEmail, String customerEmail, double price) {
         this(
                 id,
                 null,
@@ -43,7 +46,10 @@ public class Shipment {
                 0.0,
                 "STANDARD",
                 List.of(),
-                null
+                null, 
+                0.00, 
+                null, 
+                0.00
         );
     }
 
@@ -58,7 +64,10 @@ public class Shipment {
             double weightKg,
             String service,
             List<String> contents,
-            ParcelDimensions dimensions
+            ParcelDimensions dimensions, 
+            double price, 
+            String carrierName,
+            double shippingCost
     ) {
         this.id = id;
         this.reference = reference;
@@ -70,6 +79,9 @@ public class Shipment {
         this.service = service;
         this.contents = List.copyOf(contents);
         this.dimensions = dimensions;
+        this.price = price;
+        this.carrierName = carrierName;
+        this.shippingCost=shippingCost;
 
         history.add(new TrackingEvent(
                 ShipmentStatus.CREATED,
@@ -136,6 +148,22 @@ public class Shipment {
     @JsonProperty
     public synchronized List<TrackingEvent> history() {
         return List.copyOf(history);
+    }
+
+    @JsonProperty
+    public synchronized double price(){
+        return this.price;
+    }
+
+    @JsonProperty 
+    public synchronized double shippingCost(){
+        return this.shippingCost;
+    }
+
+    @JsonProperty
+    public synchronized String carrierName()
+    {
+        return this.carrierName;
     }
 
     // State pattern behavior

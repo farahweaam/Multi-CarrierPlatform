@@ -90,3 +90,16 @@ export function friendlyError(e, context) {
   }
 }
 
+
+const BACKEND_URL = 'http://localhost:8080'
+
+export async function calculateQuote(shipmentData, courierName, token) {
+  return api(`${BACKEND_URL}/api/quotes/calculate`, {
+    method: 'POST',
+    token,
+    body: {
+  ...shipmentData,
+  courierName: courierName
+}
+  })
+}

@@ -1682,3 +1682,510 @@ th.col-action {
   gap: 10px;
   margin-top: 12px;
 }
+
+.optional-services {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.optional-services h3 {
+  width: 100%;
+  margin: 0;
+}
+
+.optional-services label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.optional-services input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.quotes-section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.quotes-section h2 {
+  margin: 0 0 5px;
+}
+
+.quotes-subtitle {
+  color: #6b7280;
+  font-size: 14px;
+  margin: 0 0 18px;
+}
+
+.quote-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.quote-card {
+  border: 1px solid #e0e3e8;
+  border-radius: 10px;
+  padding: 18px;
+  background: #fff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.quote-card.selected {
+  border: 2px solid #2875e8;
+  padding: 17px;
+  box-shadow: 0 3px 12px rgba(40, 117, 232, 0.10);
+}
+
+.quote-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.quote-card-header h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.selected-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #1765c1;
+  background: #eaf3ff;
+  padding: 4px 8px;
+  border-radius: 20px;
+}
+
+.quote-details {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.quote-details div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #626b78;
+}
+
+.quote-details strong {
+  color: #252b35;
+  font-weight: 600;
+}
+
+.quote-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #e5e7eb;
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+.quote-total span {
+  font-size: 14px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.quote-total strong {
+  font-size: 22px;
+  color: #202936;
+}
+
+.quote-select-btn {
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px;
+  border: 1px solid #2875e8;
+  border-radius: 6px;
+  background: white;
+  color: #2875e8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.quote-select-btn:hover {
+  background: #eff6ff;
+}
+
+.quote-select-btn.active {
+  background: #2875e8;
+  color: white;
+}
+
+.create-shipment-btn {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.create-shipment-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.select-hint {
+  text-align: center;
+  font-size: 12px;
+  color: #7b8491;
+  margin: 8px 0 0;
+}
+
+@media (max-width: 600px) {
+  .quote-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.selected-carrier {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #f5f7fa;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.selected-carrier strong {
+  color: #2875e8;
+}
+
+
+
+.carrier-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.carrier-status {
+  background: #e8f5ed;
+  color: #237647;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.carrier-description {
+  color: #6b7280;
+  margin: 8px 0 18px;
+  font-size: 14px;
+}
+
+.carrier-service-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.carrier-service-tag {
+  background: #eef4ff;
+  color: #2864b4;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.carrier-pricing-card .pricing-section {
+  padding: 16px 0;
+  border-top: 1px solid #e5e7eb;
+}
+
+.carrier-pricing-card .pricing-section h3 {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+
+.carrier-pricing-card .pricing-section p,
+.carrier-pricing-card .pricing-section li {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #626b78;
+}
+
+.carrier-pricing-card .btn {
+  display: inline-block;
+  text-align: center;
+  text-decoration: none;
+  margin-top: 12px;
+}
+
+
+/* =========================================
+   CARRIER CATALOGUE
+========================================= */
+
+.comparison-page {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+
+}
+
+/* Page Header */
+.comparison-header {
+  padding: 30px 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
+.comparison-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.comparison-header h1 {
+  margin: 12px 0 8px;
+  color: var(--ink);
+  font-size: 27px;
+  font-weight: 750;
+  letter-spacing: -0.7px;
+}
+
+.comparison-header p {
+  max-width: 650px;
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* Quick Comparison */
+.quick-comparison {
+  padding: 25px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
+.quick-comparison-header h2 {
+  margin-bottom: 7px;
+  color: var(--ink);
+  font-size: 18px;
+}
+
+.quick-comparison-header p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.comparison-table-wrapper {
+  overflow-x: auto;
+}
+
+.quick-comparison-table {
+  min-width: 600px;
+}
+
+.quick-comparison-table th {
+  background: #f8fafc;
+}
+
+.quick-comparison-table .winner {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Carrier Cards */
+.carrier-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.carrier-pricing-card {
+  padding: 25px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+  box-shadow: var(--shadow);
+}
+
+.carrier-pricing-card > h2 {
+  padding-bottom: 17px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.pricing-section {
+  padding: 17px 0;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.pricing-section:last-child {
+  border-bottom: none;
+}
+
+.pricing-section h3 {
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pricing-section p {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pricing-section details {
+  margin-top: 12px;
+}
+
+.pricing-section summary {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.pricing-section summary:hover {
+  color: var(--primary);
+}
+
+.pricing-section table {
+  margin-top: 13px;
+}
+
+.pricing-section ul {
+  padding-left: 20px;
+  margin-bottom: 0;
+  color: #52627a;
+  font-size: 13px;
+  line-height: 2;
+}
+
+.carrier-card-heading {
+  margin-bottom: 20px;
+}
+
+.carrier-card-heading h2 {
+  margin-bottom: 8px;
+}
+
+.carrier-card-heading p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.carrier-pricing-card .pricing-section table {
+  margin-top: 12px;
+}
+
+.carrier-pricing-card .pricing-section th,
+.carrier-pricing-card .pricing-section td {
+  padding: 11px 9px;
+  font-size: 12px;
+}
+
+.carrier-pricing-card .pricing-section strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+/* Pricing Explanation */
+.pricing-note {
+  padding: 23px 25px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
+.pricing-note h3 {
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.pricing-note p {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+@media (max-width: 900px) {
+  .carrier-pricing-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .comparison-header,
+  .quick-comparison,
+  .carrier-pricing-card,
+  .pricing-note {
+    padding: 18px;
+  }
+
+  .comparison-header h1 {
+    font-size: 22px;
+  }
+}
+
+
+.pricing-formula {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 22px;
+  margin: 20px 0;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.pricing-formula span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pricing-formula strong {
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.pricing-formula .formula-total {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.pricing-hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}

@@ -1,403 +1,401 @@
-import { useEffect, useMemo, useState } from 'react'
-import { api, ApiError, friendlyError } from './api'
-import Logo from './Logo'
+import { useEffect, useMemo, useState } from "react";
+import { api, ApiError, friendlyError, calculateQuote } from "./api";
+import Logo from "./Logo";
+import CustomerQuotes from "./CustomerQuotes";
 
 const NAV = [
-  { path: '/overview', label: 'Overview', icon: '▦' },
-  { path: '/shipments', label: 'Shipments', icon: '▤' },
-  { path: '/new-shipment', label: 'New shipment', icon: '＋', need: 'createShipment' },
-  { path: '/addresses', label: 'Address book', icon: '⌂' },
-]
+  { path: "/overview", label: "Overview", icon: "▦" },
+  { path: "/shipments", label: "Shipments", icon: "▤" },
+  {
+    path: "/new-shipment",
+    label: "New shipment",
+    icon: "＋",
+    need: "createShipment",
+  },
+  { path: "/addresses", label: "Address book", icon: "⌂" },
+  {
+    path: "/customer-quotes",
+    label: "Carrier Catalogue",
+    icon: "▤"
+  }
+];
 
 const TITLES = {
-  '/overview': 'Overview',
-  '/shipments': 'Shipments',
-  '/new-shipment': 'New shipment',
-  '/addresses': 'Address book',
-}
+  "/overview": "Overview",
+  "/shipments": "Shipments",
+  "/new-shipment": "New shipment",
+  "/addresses": "Address book",
+  "/customer-quotes": "Carrier Catalogue"
+};
 
 export default function Dashboard({ session, path, onLogout }) {
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
-  const [toast, setToast] = useState(null)
-  const [pickupFor, setPickupFor] = useState(null)
-  const [consolidatedPickupFor, setConsolidatedPickupFor] = useState(null)
-  const [labelFor, setLabelFor] = useState(null)
-  const [reservations, setReservations] = useState({})
-  const [rescheduleFor, setRescheduleFor] = useState(null)
- const [confirmAction, setConfirmAction] = useState(null)
-const [pickupHistory, setPickupHistory] = useState(null)
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [toast, setToast] = useState(null);
+  const [pickupFor, setPickupFor] = useState(null);
+  const [consolidatedPickupFor, setConsolidatedPickupFor] = useState(null);
+  const [labelFor, setLabelFor] = useState(null);
+  const [reservations, setReservations] = useState({});
+  const [rescheduleFor, setRescheduleFor] = useState(null);
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [pickupHistory, setPickupHistory] = useState(null);
 
-  const token = session.token
+  const token = session.token;
 
-  function notify(text, type = 'ok') {
-    setToast({ text, type })
-    setTimeout(() => setToast(null), 1000)
+  function notify(text, type = "ok") {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 1000);
   }
 
   // returns true if it handled an expired session
   function handleError(e, context) {
     if (e instanceof ApiError && e.status === 401) {
-      onLogout()
-      return true
+      onLogout();
+      return true;
     }
-    notify(friendlyError(e, context), 'error')
-    return false
+    notify(friendlyError(e, context), "error");
+    return false;
   }
 
+  async function load() {
+    setLoading(true);
+    setLoadError("");
 
+    try {
+      // Drivers must only load their own assigned pickups.
+      if (session.role === "DRIVER") {
+        const driverPickups = await api("/api/pickups/my", { token });
 
-async function load() {
-  setLoading(true)
-  setLoadError('')
+        setData({ driverPickups });
+        return;
+      }
 
-  try {
-    // Drivers must only load their own assigned pickups.
-    if (session.role === 'DRIVER') {
-      const driverPickups = await api('/api/pickups/my', { token })
+      const [actions, shipments] = await Promise.all([
+        api("/api/shipments/actions", { token }),
+        api("/api/shipments", { token }),
+      ]);
 
-      setData({ driverPickups })
-      return
+      const isDispatcher = actions.schedulePickup && !actions.createShipment;
+
+      const addresses = isDispatcher
+        ? []
+        : await api("/api/addresses", { token });
+
+      const recipientAddresses = actions.createShipment
+        ? await api("/api/addresses/recipients", { token })
+        : [];
+
+      const consolidations =
+        actions.createShipment || actions.schedulePickup
+          ? await api("/api/shipments/consolidations", { token })
+          : [];
+
+      const reservations = await api("/api/shipments/couriers", { token });
+
+      const pickups = actions.schedulePickup
+        ? await api("/api/pickups", { token })
+        : [];
+
+      setReservations(reservations);
+
+      setData({
+        actions,
+        shipments,
+        addresses,
+        recipientAddresses,
+        consolidations,
+        pickups,
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        return onLogout();
+      }
+
+      setLoadError(friendlyError(e));
+    } finally {
+      setLoading(false);
     }
-
-    const [actions, shipments] = await Promise.all([
-      api('/api/shipments/actions', { token }),
-      api('/api/shipments', { token }),
-    ])
-
-    const isDispatcher =
-      actions.schedulePickup && !actions.createShipment
-
-    const addresses = isDispatcher
-      ? []
-      : await api('/api/addresses', { token })
-
-    const recipientAddresses = actions.createShipment
-      ? await api('/api/addresses/recipients', { token })
-      : []
-
-    const consolidations =
-      actions.createShipment || actions.schedulePickup
-        ? await api('/api/shipments/consolidations', { token })
-        : []
-
-    const reservations = await api('/api/shipments/couriers', { token })
-
-    const pickups = actions.schedulePickup
-      ? await api('/api/pickups', { token })
-      : []
-
-    setReservations(reservations)
-
-    setData({
-      actions,
-      shipments,
-      addresses,
-      recipientAddresses,
-      consolidations,
-      pickups
-    })
-
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      return onLogout()
-    }
-
-    setLoadError(friendlyError(e))
-  } finally {
-    setLoading(false)
   }
-}
-
-
 
   useEffect(() => {
-    load()
-  }, [])
+    load();
+  }, []);
 
   async function refreshAddresses() {
-    const addresses = await api('/api/addresses', { token })
-    setData((d) => ({ ...d, addresses }))
+    const addresses = await api("/api/addresses", { token });
+    setData((d) => ({ ...d, addresses }));
   }
 
   async function addAddress(body) {
     try {
-      await api('/api/addresses', { method: 'POST', body, token })
-      await refreshAddresses()
-      notify('Address saved')
-      return true
+      await api("/api/addresses", { method: "POST", body, token });
+      await refreshAddresses();
+      notify("Address saved");
+      return true;
     } catch (e) {
-      handleError(e)
-      return false
+      handleError(e);
+      return false;
     }
   }
 
   async function deleteAddress(id) {
     try {
-      await api('/api/addresses/' + id, { method: 'DELETE', token })
-      await refreshAddresses()
-      notify('Address deleted')
+      await api("/api/addresses/" + id, { method: "DELETE", token });
+      await refreshAddresses();
+      notify("Address deleted");
     } catch (e) {
-      handleError(e)
+      handleError(e);
     }
   }
 
-async function createShipment(body) {
-  try {
-    await api('/api/shipments', { method: 'POST', body, token })
-    const shipments = await api('/api/shipments', { token })
-    setData((d) => ({ ...d, shipments }))
-    notify('Shipment created')
-    return { success: true }
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
-      handleError(e)
-      return { success: false, message: 'Your session has expired.' }
-    }
+  async function createShipment(body) {
+    try {
+      await api("/api/shipments", { method: "POST", body, token });
+      const shipments = await api("/api/shipments", { token });
+      setData((d) => ({ ...d, shipments }));
+      notify("Shipment created");
+      return { success: true };
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        handleError(e);
+        return { success: false, message: "Your session has expired." };
+      }
 
-    return {
-      success: false,
-      message: friendlyError(e)
+      return {
+        success: false,
+        message: friendlyError(e),
+      };
     }
   }
-}
 
+  async function cloneShipment(id) {
+    try {
+      await api(`/api/shipments/${id}/clone`, {
+        method: "POST",
+        token,
+      });
 
-async function cloneShipment(id) {
-  try {
-    await api(`/api/shipments/${id}/clone`, {
-      method: 'POST',
-      token,
-    })
+      const shipments = await api("/api/shipments", { token });
+      setData((d) => ({ ...d, shipments }));
 
-    const shipments = await api('/api/shipments', { token })
-    setData((d) => ({ ...d, shipments }))
-
-    notify('Shipment cloned successfully')
-    return true
-  } catch (e) {
-    handleError(e)
-    return false
-  }
-}
-
-async function consolidateShipments(shipmentIds) {
-  try {
-    await api('/api/shipments/consolidate', {
-      method: 'POST',
-      body: { shipmentIds },
-      token,
-    });
-
-    const consolidations = await api('/api/shipments/consolidations', { token });
-
-    setData((d) => ({ ...d, consolidations }));
-
-    notify('Shipments consolidated successfully');
-    return true;
-  } catch (e) {
-      console.error("CONSOLIDATION ERROR:", e);
-      notify(e.message || friendlyError(e), 'error');
+      notify("Shipment cloned successfully");
+      return true;
+    } catch (e) {
+      handleError(e);
       return false;
     }
-}
-
-
-async function schedulePickup(id, body) {
-  try {
-    const pickup = await api(`/api/pickups/${id}`, {
-      method: 'POST',
-      body,
-      token
-    })
-console.log('Pickup request has token:', Boolean(token))
-    const pickups = await api('/api/pickups', { token })
-
-    setData((d) => ({ ...d, pickups }))
-
-    notify(`Pickup scheduled! Assigned driver: ${pickup.driverName}`)
-
-    return true
-  } catch (e) {
-    handleError(e)
-    return false
   }
-}
 
+  async function consolidateShipments(shipmentIds) {
+    try {
+      await api("/api/shipments/consolidate", {
+        method: "POST",
+        body: { shipmentIds },
+        token,
+      });
 
-async function scheduleConsolidatedPickup(id, body) {
-  try {
-    const pickup = await api(
-      `/api/pickups/consolidations/${id}`,
-      {
-        method: 'POST',
-        body,
-        token
-      }
-    )
+      const consolidations = await api("/api/shipments/consolidations", {
+        token,
+      });
 
-    const pickups = await api('/api/pickups', { token })
+      setData((d) => ({ ...d, consolidations }));
 
-    setData((d) => ({ ...d, pickups }))
-
-    notify(
-      `Consolidated pickup scheduled! Assigned driver: ${pickup.driverName}`
-    )
-
-    return { success: true }
-
-  } catch (e) {
-    return {
-      success: false,
-      message: friendlyError(e)
+      notify("Shipments consolidated successfully");
+      return true;
+    } catch (e) {
+      console.error("CONSOLIDATION ERROR:", e);
+      notify(e.message || friendlyError(e), "error");
+      return false;
     }
   }
-}
 
+  async function schedulePickup(id, body) {
+    try {
+      const pickup = await api(`/api/pickups/${id}`, {
+        method: "POST",
+        body,
+        token,
+      });
+      console.log("Pickup request has token:", Boolean(token));
+      const pickups = await api("/api/pickups", { token });
 
-async function refreshPickupData() {
-  const [pickups, shipments] = await Promise.all([
-    api('/api/pickups', { token }),
-    api('/api/shipments', { token })
-  ])
+      setData((d) => ({ ...d, pickups }));
 
-  setData((d) => ({ ...d, pickups, shipments }))
-}
+      notify(`Pickup scheduled! Assigned driver: ${pickup.driverName}`);
 
-async function reschedulePickup(id, body) {
-  try {
-    await api(`/api/pickups/${id}`, {
-      method: 'PUT',
-      body,
-      token
-    })
-
-    await refreshPickupData()
-    setRescheduleFor(null)
-    notify('Pickup rescheduled successfully')
-    return true
-  } catch (e) {
-    handleError(e)
-    return false
+      return true;
+    } catch (e) {
+      handleError(e);
+      return false;
+    }
   }
-}
 
-async function cancelPickup(id) {
-  try {
-    await api(`/api/pickups/${id}/cancel`, {
-      method: 'POST',
-      token
-    })
-    await refreshPickupData()
-    notify('Pickup cancelled successfully')
-    setConfirmAction(null)
-  } catch (e) {
-    handleError(e)
+  async function scheduleConsolidatedPickup(id, body) {
+    try {
+      const pickup = await api(`/api/pickups/consolidations/${id}`, {
+        method: "POST",
+        body,
+        token,
+      });
+
+      const pickups = await api("/api/pickups", { token });
+
+      setData((d) => ({ ...d, pickups }));
+
+      notify(
+        `Consolidated pickup scheduled! Assigned driver: ${pickup.driverName}`,
+      );
+
+      return { success: true };
+    } catch (e) {
+      return {
+        success: false,
+        message: friendlyError(e),
+      };
+    }
   }
-}
 
+  async function refreshPickupData() {
+    const [pickups, shipments] = await Promise.all([
+      api("/api/pickups", { token }),
+      api("/api/shipments", { token }),
+    ]);
 
-async function confirmPickup(id) {
-  try {
-    await api(`/api/pickups/${id}/confirm`, {
-      method: 'POST',
-      token
-    })
-
-    await refreshPickupData()
-    notify('Pickup confirmed successfully')
-    setConfirmAction(null)
-  } catch (e) {
-    handleError(e)
+    setData((d) => ({ ...d, pickups, shipments }));
   }
-}
 
-async function loadPickupHistory(id) {
-  try {
-    const history = await api(`/api/pickups/${id}/history`, { token })
-    setPickupHistory({ pickupId: id, entries: history })
-  } catch (e) {
-    handleError(e, 'Could not load pickup history')
+  async function reschedulePickup(id, body) {
+    try {
+      await api(`/api/pickups/${id}`, {
+        method: "PUT",
+        body,
+        token,
+      });
+
+      await refreshPickupData();
+      setRescheduleFor(null);
+      notify("Pickup rescheduled successfully");
+      return true;
+    } catch (e) {
+      handleError(e);
+      return false;
+    }
   }
-}
 
-
-async function completePickup(id) {
-  try {
-    await api(`/api/pickups/${id}/complete`, {
-      method: 'POST',
-      token
-    })
-    await refreshPickupData()
-    notify('Pickup completed successfully')
-    setConfirmAction(null)
-  } catch (e) {
-    handleError(e)
+  async function cancelPickup(id) {
+    try {
+      await api(`/api/pickups/${id}/cancel`, {
+        method: "POST",
+        token,
+      });
+      await refreshPickupData();
+      notify("Pickup cancelled successfully");
+      setConfirmAction(null);
+    } catch (e) {
+      handleError(e);
+    }
   }
-}
 
-async function completeDriverPickup(id) {
-  try {
-    await api(`/api/pickups/${id}/driver-complete`, {
-      method: 'POST',
-      token
-    })
+  async function confirmPickup(id) {
+    try {
+      await api(`/api/pickups/${id}/confirm`, {
+        method: "POST",
+        token,
+      });
 
-    const driverPickups = await api('/api/pickups/my', { token })
-
-    setData({ driverPickups })
-
-    notify('Pickup completed successfully')
-
-  } catch (e) {
-    handleError(e)
+      await refreshPickupData();
+      notify("Pickup confirmed successfully");
+      setConfirmAction(null);
+    } catch (e) {
+      handleError(e);
+    }
   }
-}
 
+  async function loadPickupHistory(id) {
+    try {
+      const history = await api(`/api/pickups/${id}/history`, { token });
+      setPickupHistory({ pickupId: id, entries: history });
+    } catch (e) {
+      handleError(e, "Could not load pickup history");
+    }
+  }
 
+  async function completePickup(id) {
+    try {
+      await api(`/api/pickups/${id}/complete`, {
+        method: "POST",
+        token,
+      });
+      await refreshPickupData();
+      notify("Pickup completed successfully");
+      setConfirmAction(null);
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  async function completeDriverPickup(id) {
+    try {
+      await api(`/api/pickups/${id}/driver-complete`, {
+        method: "POST",
+        token,
+      });
+
+      const driverPickups = await api("/api/pickups/my", { token });
+
+      setData({ driverPickups });
+
+      notify("Pickup completed successfully");
+    } catch (e) {
+      handleError(e);
+    }
+  }
 
   async function generateShipmentLabel(id) {
     try {
-      const label = await api(`/api/shipments/${id}/label`, { method: 'POST', token })
-      setLabelFor(label)
-      return true
+      const label = await api(`/api/shipments/${id}/label`, {
+        method: "POST",
+        token,
+      });
+      setLabelFor(label);
+      return true;
     } catch (e) {
-      handleError(e, 'Could not generate shipment label')
-      return false
+      handleError(e, "Could not generate shipment label");
+      return false;
     }
   }
 
   async function reserveCourier(id, courierName) {
     try {
       const reservation = await api(`/api/shipments/${id}/courier`, {
-        method: 'POST',
+        method: "POST",
         body: { courierName },
         token,
-      })
-      setReservations((current) => ({ ...current, [id]: reservation }))
-      notify(`${reservation.courierName} reserved successfully`)
-      return true
+      });
+      setReservations((current) => ({ ...current, [id]: reservation }));
+      notify(`${reservation.courierName} reserved successfully`);
+      return true;
     } catch (e) {
-      handleError(e, 'Could not reserve courier')
-      return false
+      handleError(e, "Could not reserve courier");
+      return false;
     }
   }
 
+  const initials = session.email.slice(0, 2).toUpperCase();
 
-const initials = session.email.slice(0, 2).toUpperCase()
+  const isDriver = session.role === "DRIVER";
+  const isDispatcher = session.role === "DISPATCHER";
+  const isCustomer = session.role === "CUSTOMER";
+  const isMerchant = session.role === "MERCHANT";
 
-const isDriver = session.role === 'DRIVER'
-const isDispatcher = session.role === 'DISPATCHER'
-const isCustomer = session.role === 'CUSTOMER'
-
-const nav = isDriver
-  ? []
-  : NAV.filter((n) => {
-      if (n.need && !data?.actions?.[n.need]) return false
-      if (n.path === '/addresses' && isDispatcher) return false
-      return true
-    })
+  const nav = isDriver
+    ? []
+    : NAV.filter((n) => {
+        if (n.need && !data?.actions?.[n.need]) return false;
+        if (n.path === "/addresses" && isDispatcher) return false;
+        return true;
+      });
 
   return (
     <div className="app">
@@ -407,7 +405,11 @@ const nav = isDriver
         </div>
         <nav>
           {nav.map((n) => (
-            <a key={n.path} href={'#' + n.path} className={'nav-link' + (path === n.path ? ' active' : '')}>
+            <a
+              key={n.path}
+              href={"#" + n.path}
+              className={"nav-link" + (path === n.path ? " active" : "")}
+            >
               <span className="nav-icon">{n.icon}</span>
               <span className="nav-label">{n.label}</span>
             </a>
@@ -421,7 +423,7 @@ const nav = isDriver
 
       <div className="content">
         <header className="topbar">
-          <h1>{TITLES[path] || 'Overview'}</h1>
+          <h1>{TITLES[path] || "Overview"}</h1>
           <div className="user">
             <span className="avatar">{initials}</span>
             <span className="user-email">{session.email}</span>
@@ -447,39 +449,48 @@ const nav = isDriver
                 />
               ) : (
                 <>
-              {path === '/overview' && <Overview data={data} />}
-             {path === '/shipments' && (
-               <Shipments
-                 data={data}
-                 onPickup={setPickupFor}
-                 onClone={cloneShipment}
-                 onConsolidate={consolidateShipments}
-                 onGenerateLabel={generateShipmentLabel}
-                 onReserveCourier={reserveCourier}
-                 reservations={reservations}
-                 onReschedule={setRescheduleFor}
-                 onCancelPickup={cancelPickup}
-                 onCompletePickup={completePickup}
-                 onConfirmPickup={(type, id) => setConfirmAction({ type, id })}
-                 onLoadPickupHistory={loadPickupHistory}
-                 onScheduleConsolidatedPickup={setConsolidatedPickupFor}
-               />
-             )}
-              {path === '/new-shipment' && (
-                <NewShipment data={data} onCreate={createShipment} />
-              )}
-              {path === '/addresses' && (
-                <Addresses
-                  data={data}
-                  onAdd={addAddress}
-                  onDelete={deleteAddress}
-                  isCustomer={isCustomer}
-                />
+                  {path === "/overview" && <Overview data={data} />}
+                  {path === "/shipments" && (
+                    <Shipments
+                      data={data}
+                      onPickup={setPickupFor}
+                      onClone={cloneShipment}
+                      onConsolidate={consolidateShipments}
+                      onGenerateLabel={generateShipmentLabel}
+                      onReserveCourier={reserveCourier}
+                      reservations={reservations}
+                      onReschedule={setRescheduleFor}
+                      onCancelPickup={cancelPickup}
+                      onCompletePickup={completePickup}
+                      onConfirmPickup={(type, id) =>
+                        setConfirmAction({ type, id })
+                      }
+                      onLoadPickupHistory={loadPickupHistory}
+                      onScheduleConsolidatedPickup={setConsolidatedPickupFor}
+                    />
+                  )}
+                  {path === "/new-shipment" && (
+                    <NewShipment
+                      data={data}
+                      onCreate={createShipment}
+                      token={token}
+                    />
+                  )}
+                  {path === "/addresses" && (
+                    <Addresses
+                      data={data}
+                      onAdd={addAddress}
+                      onDelete={deleteAddress}
+                      isCustomer={isCustomer}
+                    />
+                  )}
+                  {path === "/customer-quotes" && isMerchant && (
+                    <CustomerQuotes />
+                  )}
+                </>
               )}
             </>
-               )}
-             </>
-           )}
+          )}
         </div>
       </div>
 
@@ -488,171 +499,170 @@ const nav = isDriver
           shipment={pickupFor}
           onClose={() => setPickupFor(null)}
           onSubmit={async (body) => {
-            if (await schedulePickup(pickupFor.id, body)) setPickupFor(null)
+            if (await schedulePickup(pickupFor.id, body)) setPickupFor(null);
           }}
         />
       )}
-  {consolidatedPickupFor && (
-    <PickupModal
-      shipment={{ id: consolidatedPickupFor.id }}
-      onClose={() => setConsolidatedPickupFor(null)}
-      onSubmit={async (body) => {
-        const result = await scheduleConsolidatedPickup(
-          consolidatedPickupFor.id,
-          body
-        )
+      {consolidatedPickupFor && (
+        <PickupModal
+          shipment={{ id: consolidatedPickupFor.id }}
+          onClose={() => setConsolidatedPickupFor(null)}
+          onSubmit={async (body) => {
+            const result = await scheduleConsolidatedPickup(
+              consolidatedPickupFor.id,
+              body,
+            );
 
-        if (result.success) {
-          setConsolidatedPickupFor(null)
-        }
+            if (result.success) {
+              setConsolidatedPickupFor(null);
+            }
 
-        return result
-      }}
-    />
-  )}
-  {rescheduleFor && (
-    <ReschedulePickupModal
-      pickup={rescheduleFor}
-      onClose={() => setRescheduleFor(null)}
-      onSubmit={reschedulePickup}
-    />
-  )}
-      {labelFor && <ShipmentLabelModal label={labelFor} onClose={() => setLabelFor(null)} />}
+            return result;
+          }}
+        />
+      )}
+      {rescheduleFor && (
+        <ReschedulePickupModal
+          pickup={rescheduleFor}
+          onClose={() => setRescheduleFor(null)}
+          onSubmit={reschedulePickup}
+        />
+      )}
+      {labelFor && (
+        <ShipmentLabelModal
+          label={labelFor}
+          onClose={() => setLabelFor(null)}
+        />
+      )}
 
-{confirmAction && (
-  <div
-    className="overlay"
-    onClick={() => setConfirmAction(null)}
-  >
-    <div
-      className="modal"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <h2>
-        {confirmAction.type === 'cancel'
-          ? 'Cancel Pickup?'
-          : 'Complete Pickup?'}
-      </h2>
+      {confirmAction && (
+        <div className="overlay" onClick={() => setConfirmAction(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>
+              {confirmAction.type === "cancel"
+                ? "Cancel Pickup?"
+                : "Complete Pickup?"}
+            </h2>
 
+            <p className="muted">
+              {confirmAction.type === "confirm"
+                ? "Are you sure you want to confirm this pickup? The assigned driver will proceed with the scheduled collection."
+                : confirmAction.type === "cancel"
+                  ? "Are you sure you want to cancel this pickup? The assigned driver will become available again."
+                  : "Are you sure this pickup has been completed? This will update the shipment status."}
+            </p>
 
-<p className="muted">
-  {confirmAction.type === 'confirm'
-    ? 'Are you sure you want to confirm this pickup? The assigned driver will proceed with the scheduled collection.'
-    : confirmAction.type === 'cancel'
-      ? 'Are you sure you want to cancel this pickup? The assigned driver will become available again.'
-      : 'Are you sure this pickup has been completed? This will update the shipment status.'}
-</p>
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setConfirmAction(null)}>
+                Go Back
+              </button>
 
+              <button
+                className={
+                  confirmAction.type === "cancel"
+                    ? "btn btn-danger"
+                    : "btn btn-primary"
+                }
+                onClick={() => {
+                  if (confirmAction.type === "confirm") {
+                    confirmPickup(confirmAction.id);
+                  } else if (confirmAction.type === "cancel") {
+                    cancelPickup(confirmAction.id);
+                  } else if (confirmAction.type === "complete") {
+                    completePickup(confirmAction.id);
+                  }
+                }}
+              >
+                {confirmAction.type === "confirm"
+                  ? "Yes, Confirm Pickup"
+                  : confirmAction.type === "cancel"
+                    ? "Yes, Cancel Pickup"
+                    : "Yes, Complete Pickup"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pickupHistory && (
+        <div className="overlay" onClick={() => setPickupHistory(null)}>
+          <div
+            className="modal pickup-history-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2>Pickup Audit History</h2>
 
-      <div className="modal-actions">
-        <button
-          className="btn"
-          onClick={() => setConfirmAction(null)}
-        >
-          Go Back
-        </button>
+            {pickupHistory.entries.length === 0 ? (
+              <p className="muted">No history recorded yet.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Operation</th>
+                      <th>Performed by</th>
+                      <th>Date and time</th>
+                      <th>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pickupHistory.entries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td>{entry.operation}</td>
+                        <td>{entry.performedBy}</td>
+                        <td>{new Date(entry.timestamp).toLocaleString()}</td>
+                        <td>{entry.details}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
-
-<button
-  className={confirmAction.type === 'cancel'
-    ? 'btn btn-danger'
-    : 'btn btn-primary'}
-  onClick={() => {
-    if (confirmAction.type === 'confirm') {
-      confirmPickup(confirmAction.id)
-    } else if (confirmAction.type === 'cancel') {
-      cancelPickup(confirmAction.id)
-    } else if (confirmAction.type === 'complete') {
-      completePickup(confirmAction.id)
-    }
-  }}
->
-  {confirmAction.type === 'confirm'
-    ? 'Yes, Confirm Pickup'
-    : confirmAction.type === 'cancel'
-      ? 'Yes, Cancel Pickup'
-      : 'Yes, Complete Pickup'}
-</button>
-
-      </div>
-    </div>
-  </div>
-)}
-{pickupHistory && (
-  <div className="overlay" onClick={() => setPickupHistory(null)}>
-    <div className="modal pickup-history-modal" onClick={(e) => e.stopPropagation()}>
-      <h2>Pickup Audit History</h2>
-
-      {pickupHistory.entries.length === 0 ? (
-        <p className="muted">No history recorded yet.</p>
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Operation</th>
-                <th>Performed by</th>
-                <th>Date and time</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pickupHistory.entries.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{entry.operation}</td>
-                  <td>{entry.performedBy}</td>
-                  <td>{new Date(entry.timestamp).toLocaleString()}</td>
-                  <td>{entry.details}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            <div className="modal-actions">
+              <button
+                className="btn btn-primary"
+                onClick={() => setPickupHistory(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      <div className="modal-actions">
-        <button
-          className="btn btn-primary"
-          onClick={() => setPickupHistory(null)}
+      {toast && (
+        <div
+          style={{
+            position: "fixed",
+            bottom: "25px",
+            right: "25px",
+            zIndex: 999999,
+            backgroundColor: toast.type === "error" ? "#dc2626" : "#16a34a",
+            color: "white",
+            padding: "20px",
+            border: "3px solid black",
+          }}
         >
-          Close
-        </button>
-      </div>
+          {toast.text}
+        </div>
+      )}
     </div>
-  </div>
-)}
-
-     {toast && (
-       <div style={{
-        position: 'fixed',
-        bottom: '25px',
-        right: '25px',
-         zIndex: 999999,
-        backgroundColor: toast.type === 'error' ? '#dc2626' : '#16a34a',
-         color: 'white',
-         padding: '20px',
-         border: '3px solid black'
-       }}>
-         {toast.text}
-       </div>
-     )}
-    </div>
-  )
+  );
 }
 
 function DriverDashboard({ pickups, onComplete }) {
-  const [completing, setCompleting] = useState(null)
+  const [completing, setCompleting] = useState(null);
 
   const activePickups = pickups.filter(
-    (p) => p.status === 'SCHEDULED' || p.status === 'CONFIRMED'
-  )
+    (p) => p.status === "SCHEDULED" || p.status === "CONFIRMED",
+  );
 
   async function handleComplete(id) {
-    setCompleting(id)
+    setCompleting(id);
     try {
-      await onComplete(id)
+      await onComplete(id);
     } finally {
-      setCompleting(null)
+      setCompleting(null);
     }
   }
 
@@ -663,9 +673,7 @@ function DriverDashboard({ pickups, onComplete }) {
           <h2>My Driver Dashboard</h2>
           <span className="badge">{activePickups.length} Active Pickups</span>
         </div>
-        <p className="muted">
-          View and manage the pickups assigned to you.
-        </p>
+        <p className="muted">View and manage the pickups assigned to you.</p>
       </div>
 
       <div className="card">
@@ -695,7 +703,7 @@ function DriverDashboard({ pickups, onComplete }) {
                 {pickups.map((pickup) => {
                   const shipmentIds = pickup.shipmentIds?.length
                     ? pickup.shipmentIds
-                    : [pickup.shipmentId]
+                    : [pickup.shipmentId];
 
                   return (
                     <tr key={pickup.id}>
@@ -710,24 +718,24 @@ function DriverDashboard({ pickups, onComplete }) {
                         <span className="badge">{pickup.status}</span>
                       </td>
                       <td>
-                        {pickup.status === 'CONFIRMED' ? (
+                        {pickup.status === "CONFIRMED" ? (
                           <button
                             className="btn btn-small btn-primary"
                             disabled={completing === pickup.id}
                             onClick={() => handleComplete(pickup.id)}
                           >
                             {completing === pickup.id
-                              ? 'Completing...'
-                              : 'Complete Pickup'}
+                              ? "Completing..."
+                              : "Complete Pickup"}
                           </button>
-                        ) : pickup.status === 'SCHEDULED' ? (
+                        ) : pickup.status === "SCHEDULED" ? (
                           <span className="muted">Awaiting confirmation</span>
                         ) : (
                           <span className="muted">No actions available</span>
                         )}
                       </td>
                     </tr>
-                  )
+                  );
                 })}
               </tbody>
             </table>
@@ -735,22 +743,28 @@ function DriverDashboard({ pickups, onComplete }) {
         )}
       </div>
     </div>
-  )
+  );
 }
 
-
-
 function Overview({ data }) {
-  const { actions, shipments, addresses } = data
-  const senders = addresses.filter((a) => a.type === 'SENDER').length
-  const recipients = addresses.length - senders
-  const recent = shipments.slice(0, 5)
+  const { actions, shipments, addresses } = data;
+  const senders = addresses.filter((a) => a.type === "SENDER").length;
+  const recipients = addresses.length - senders;
+  const recent = shipments.slice(0, 5);
 
   return (
     <>
       <div className="stats">
-        <Stat label="Shipments" value={shipments.length} hint="visible to you" />
-        <Stat label="Saved addresses" value={addresses.length} hint={`${senders} sender · ${recipients} recipient`} />
+        <Stat
+          label="Shipments"
+          value={shipments.length}
+          hint="visible to you"
+        />
+        <Stat
+          label="Saved addresses"
+          value={addresses.length}
+          hint={`${senders} sender · ${recipients} recipient`}
+        />
         <Stat label="Create shipments" pill={actions.createShipment} />
         <Stat label="Schedule pickups" pill={actions.schedulePickup} />
       </div>
@@ -761,13 +775,16 @@ function Overview({ data }) {
           <a href="#/shipments">View all</a>
         </div>
         {recent.length === 0 ? (
-          <Empty title="No shipments yet" text="Shipments you can access will show up here." />
+          <Empty
+            title="No shipments yet"
+            text="Shipments you can access will show up here."
+          />
         ) : (
           <ShipmentTable rows={recent} />
         )}
       </div>
     </>
-  )
+  );
 }
 
 function Stat({ label, value, hint, pill }) {
@@ -777,24 +794,26 @@ function Stat({ label, value, hint, pill }) {
       {pill === undefined ? (
         <strong className="stat-value">{value}</strong>
       ) : (
-        <span className={'pill ' + (pill ? 'pill-yes' : 'pill-no')}>{pill ? 'Allowed' : 'Not allowed'}</span>
+        <span className={"pill " + (pill ? "pill-yes" : "pill-no")}>
+          {pill ? "Allowed" : "Not allowed"}
+        </span>
       )}
       {hint && <span className="stat-hint">{hint}</span>}
     </div>
-  )
+  );
 }
 
 /* ---------- Shipments ---------- */
 
 function ShipmentTable({ rows, onClone, selectedIds, onToggleSelect }) {
-  const hasStatus = rows.some((s) => s.status)
+  const hasStatus = rows.some((s) => s.status);
 
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
-              {onToggleSelect && <th>Select</th>}
+            {onToggleSelect && <th>Select</th>}
             <th className="col-id">ID</th>
             <th>Merchant</th>
             <th>Customer</th>
@@ -805,31 +824,34 @@ function ShipmentTable({ rows, onClone, selectedIds, onToggleSelect }) {
 
         <tbody>
           {rows.map((s) => (
-           <tr key={s.id}>
-             {onToggleSelect && (
-               <td>
-                 <input
-                   type="checkbox"
-                   checked={selectedIds.includes(s.id)}
-                   onChange={() => onToggleSelect(s.id)}
-                 />
-               </td>
-             )}
-             <td className="mono" title={`Internal ID: ${s.id}`}>
-               {s.reference || s.id}
-             </td>
+            <tr key={s.id}>
+              {onToggleSelect && (
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(s.id)}
+                    onChange={() => onToggleSelect(s.id)}
+                  />
+                </td>
+              )}
+              <td className="mono" title={`Internal ID: ${s.id}`}>
+                {s.reference || s.id}
+              </td>
               <td title={s.merchantEmail}>{s.merchantEmail}</td>
               <td title={s.customerEmail}>{s.customerEmail}</td>
 
               {hasStatus && (
                 <td>
-                  <span className="badge">{s.status || '—'}</span>
+                  <span className="badge">{s.status || "—"}</span>
                 </td>
               )}
 
               {onClone && (
                 <td className="right">
-                  <button className="btn btn-small" onClick={() => onClone(s.id)}>
+                  <button
+                    className="btn btn-small"
+                    onClick={() => onClone(s.id)}
+                  >
                     Clone
                   </button>
                 </td>
@@ -839,9 +861,8 @@ function ShipmentTable({ rows, onClone, selectedIds, onToggleSelect }) {
         </tbody>
       </table>
     </div>
-  )
+  );
 }
-
 
 function Shipments({
   data,
@@ -855,14 +876,16 @@ function Shipments({
   onCancelPickup,
   onCompletePickup,
   onConfirmPickup,
-    onLoadPickupHistory,
-    onScheduleConsolidatedPickup
+  onLoadPickupHistory,
+  onScheduleConsolidatedPickup,
 }) {
-  const [query, setQuery] = useState('')
-  const [selectedIds, setSelectedIds] = useState([])
-  const [serviceShipmentId, setServiceShipmentId] = useState(data.shipments[0]?.id || '')
-  const [selectedCourier, setSelectedCourier] = useState('DHL')
-  const q = query.trim().toLowerCase()
+  const [query, setQuery] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [serviceShipmentId, setServiceShipmentId] = useState(
+    data.shipments[0]?.id || "",
+  );
+  const [selectedCourier, setSelectedCourier] = useState("DHL");
+  const q = query.trim().toLowerCase();
 
   const rows = useMemo(
     () =>
@@ -870,30 +893,33 @@ function Shipments({
         (s) =>
           !q ||
           String(s.id).toLowerCase().includes(q) ||
-          String(s.reference || '').toLowerCase().includes(q) ||
-          (s.merchantEmail || '').toLowerCase().includes(q) ||
-          (s.customerEmail || '').toLowerCase().includes(q)
+          String(s.reference || "")
+            .toLowerCase()
+            .includes(q) ||
+          (s.merchantEmail || "").toLowerCase().includes(q) ||
+          (s.customerEmail || "").toLowerCase().includes(q),
       ),
-    [data.shipments, q]
-  )
-function toggleSelection(id) {
-  setSelectedIds((current) =>
-    current.includes(id)
-      ? current.filter((selectedId) => selectedId !== id)
-      : [...current, id]
-  )
-}
-async function handleConsolidate() {
-  if (selectedIds.length < 2) return
-
-  const success = await onConsolidate(selectedIds)
-
-  if (success) {
-    setSelectedIds([])
+    [data.shipments, q],
+  );
+  function toggleSelection(id) {
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((selectedId) => selectedId !== id)
+        : [...current, id],
+    );
   }
-}
+  async function handleConsolidate() {
+    if (selectedIds.length < 2) return;
 
-  const activeServiceShipment = rows.find((s) => s.id === serviceShipmentId) || rows[0]
+    const success = await onConsolidate(selectedIds);
+
+    if (success) {
+      setSelectedIds([]);
+    }
+  }
+
+  const activeServiceShipment =
+    rows.find((s) => s.id === serviceShipmentId) || rows[0];
 
   return (
     <div className="card shipments-page-card">
@@ -911,9 +937,7 @@ async function handleConsolidate() {
       </div>
       {data.actions.createShipment && (
         <div className="consolidation-actions">
-          <span>
-            {selectedIds.length} shipment(s) selected
-          </span>
+          <span>{selectedIds.length} shipment(s) selected</span>
 
           <button
             className="btn btn-primary"
@@ -926,16 +950,22 @@ async function handleConsolidate() {
       )}
       {rows.length === 0 ? (
         <Empty
-          title={data.shipments.length === 0 ? 'No shipments yet' : 'No matches'}
-          text={data.shipments.length === 0 ? 'Shipments you can access will show up here.' : 'Try a different search.'}
+          title={
+            data.shipments.length === 0 ? "No shipments yet" : "No matches"
+          }
+          text={
+            data.shipments.length === 0
+              ? "Shipments you can access will show up here."
+              : "Try a different search."
+          }
         />
       ) : (
-       <ShipmentTable
-         rows={rows}
-         onClone={data.actions.createShipment ? onClone : null}
-         selectedIds={selectedIds}
-         onToggleSelect={data.actions.createShipment ? toggleSelection : null}
-       />
+        <ShipmentTable
+          rows={rows}
+          onClone={data.actions.createShipment ? onClone : null}
+          selectedIds={selectedIds}
+          onToggleSelect={data.actions.createShipment ? toggleSelection : null}
+        />
       )}
       {rows.length > 0 && (onPickup || onGenerateLabel || onReserveCourier) && (
         <section className="shipment-tools card">
@@ -963,259 +993,277 @@ async function handleConsolidate() {
               </button>
             )}
             {onGenerateLabel && (
-              <button className="btn btn-small btn-primary" onClick={() => onGenerateLabel(activeServiceShipment.id)}>
+              <button
+                className="btn btn-small btn-primary"
+                onClick={() => onGenerateLabel(activeServiceShipment.id)}
+              >
                 Generate label
               </button>
             )}
-            {data.actions.createShipment && onReserveCourier && (
-              reservations?.[activeServiceShipment.id] ? (
-                <span className="muted">{reservations[activeServiceShipment.id].courierName} · Reserved</span>
-              ) : (
-                <>
-                  <select aria-label="Choose courier" value={selectedCourier} onChange={(e) => setSelectedCourier(e.target.value)}>
-                    <option value="DHL">DHL</option>
-                    <option value="FEDEX">FedEx</option>
-                    <option value="ARAMEX">Aramex</option>
-                  </select>
-                  <button className="btn btn-small btn-primary" onClick={() => onReserveCourier(activeServiceShipment.id, selectedCourier)}>
-                    Reserve courier
-                  </button>
-                </>
-              )
-            )}
+            <div className="selected-carrier">
+              <span className="muted">Selected carrier:</span>
+              <strong>
+                {activeServiceShipment.carrierName || "Not assigned"}
+              </strong>
+            </div>
           </div>
         </section>
       )}
 
-{data.actions.schedulePickup && (
-  <section className="consolidations-section">
-    <h3>Scheduled Pickups</h3>
+      {data.actions.schedulePickup && (
+        <section className="consolidations-section">
+          <h3>Scheduled Pickups</h3>
 
-    {!data.pickups || data.pickups.length === 0 ? (
-      <p className="muted">No pickups scheduled yet.</p>
-    ) : (
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Shipment(s)</th>
-              <th>Driver</th>
-              <th>Date</th>
-              <th>Time window</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
+          {!data.pickups || data.pickups.length === 0 ? (
+            <p className="muted">No pickups scheduled yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Shipment(s)</th>
+                    <th>Driver</th>
+                    <th>Date</th>
+                    <th>Time window</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
 
-          <tbody>
-           {data.pickups.map((pickup) => {
-             const pickupShipmentIds =
-               pickup.shipmentIds?.length > 0
-                 ? pickup.shipmentIds
-                 : [pickup.shipmentId]
+                <tbody>
+                  {data.pickups.map((pickup) => {
+                    const pickupShipmentIds =
+                      pickup.shipmentIds?.length > 0
+                        ? pickup.shipmentIds
+                        : [pickup.shipmentId];
 
-             const pickupShipments = pickupShipmentIds.map((id) =>
-               data.shipments.find((s) => s.id === id)
-             )
+                    const pickupShipments = pickupShipmentIds.map((id) =>
+                      data.shipments.find((s) => s.id === id),
+                    );
 
-             const isGroupPickup =
-               Boolean(pickup.consolidationId) ||
-               pickupShipmentIds.length > 1
+                    const isGroupPickup =
+                      Boolean(pickup.consolidationId) ||
+                      pickupShipmentIds.length > 1;
 
-             const pickupLabel = isGroupPickup
-               ? `Consolidated pickup (${pickupShipmentIds.length} shipments)`
-               : pickupShipments[0]?.reference || pickup.shipmentId
+                    const pickupLabel = isGroupPickup
+                      ? `Consolidated pickup (${pickupShipmentIds.length} shipments)`
+                      : pickupShipments[0]?.reference || pickup.shipmentId;
 
-             return (
-                <tr key={pickup.id}>
-                  <td>
-                    {isGroupPickup && (
-                      <span className="badge">Consolidated pickup</span>
-                    )}
+                    return (
+                      <tr key={pickup.id}>
+                        <td>
+                          {isGroupPickup && (
+                            <span className="badge">Consolidated pickup</span>
+                          )}
 
-                    <strong>{pickupLabel}</strong>
+                          <strong>{pickupLabel}</strong>
 
-                    {isGroupPickup && (
-                      <ul className="pickup-shipment-list">
-                        {pickupShipmentIds.map((id, index) => (
-                          <li key={id} className="mono">
-                            {pickupShipments[index]?.reference || id}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                  <td>{pickup.driverName}</td>
-                  <td>{pickup.date}</td>
-                  <td>{pickup.window}</td>
-                  <td>
-                    <span className="badge">{pickup.status}</span>
-                  </td>
+                          {isGroupPickup && (
+                            <ul className="pickup-shipment-list">
+                              {pickupShipmentIds.map((id, index) => (
+                                <li key={id} className="mono">
+                                  {pickupShipments[index]?.reference || id}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </td>
+                        <td>{pickup.driverName}</td>
+                        <td>{pickup.date}</td>
+                        <td>{pickup.window}</td>
+                        <td>
+                          <span className="badge">{pickup.status}</span>
+                        </td>
 
-<td>
-  <div className="shipment-tools-actions">
-    {pickup.status === 'SCHEDULED' && (
-      <>
-        <button
-          className="btn btn-small btn-primary"
-          onClick={() => onConfirmPickup('confirm', pickup.id)}
-        >
-          Confirm
-        </button>
+                        <td>
+                          <div className="shipment-tools-actions">
+                            {pickup.status === "SCHEDULED" && (
+                              <>
+                                <button
+                                  className="btn btn-small btn-primary"
+                                  onClick={() =>
+                                    onConfirmPickup("confirm", pickup.id)
+                                  }
+                                >
+                                  Confirm
+                                </button>
 
-        <button
-          className="btn btn-small"
-          onClick={() => onReschedule(pickup)}
-        >
-          Reschedule
-        </button>
+                                <button
+                                  className="btn btn-small"
+                                  onClick={() => onReschedule(pickup)}
+                                >
+                                  Reschedule
+                                </button>
 
-        <button
-          className="btn btn-small btn-danger"
-          onClick={() => onConfirmPickup('cancel', pickup.id)}
-        >
-          Cancel
-        </button>
-      </>
-    )}
+                                <button
+                                  className="btn btn-small btn-danger"
+                                  onClick={() =>
+                                    onConfirmPickup("cancel", pickup.id)
+                                  }
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            )}
 
-    {pickup.status === 'CONFIRMED' && (
-      <>
-        <button
-          className="btn btn-small"
-          onClick={() => onReschedule(pickup)}
-        >
-          Reschedule
-        </button>
+                            {pickup.status === "CONFIRMED" && (
+                              <>
+                                <button
+                                  className="btn btn-small"
+                                  onClick={() => onReschedule(pickup)}
+                                >
+                                  Reschedule
+                                </button>
 
-        <button
-          className="btn btn-small btn-danger"
-          onClick={() => onConfirmPickup('cancel', pickup.id)}
-        >
-          Cancel
-        </button>
+                                <button
+                                  className="btn btn-small btn-danger"
+                                  onClick={() =>
+                                    onConfirmPickup("cancel", pickup.id)
+                                  }
+                                >
+                                  Cancel
+                                </button>
 
-        <button
-          className="btn btn-small btn-primary"
-          onClick={() => onConfirmPickup('complete', pickup.id)}
-        >
-          Complete
-        </button>
-      </>
-    )}
+                                <button
+                                  className="btn btn-small btn-primary"
+                                  onClick={() =>
+                                    onConfirmPickup("complete", pickup.id)
+                                  }
+                                >
+                                  Complete
+                                </button>
+                              </>
+                            )}
 
-    {(pickup.status === 'CANCELLED' ||
-      pickup.status === 'COMPLETED') && (
-      <span className="muted">No actions available</span>
-    )}
+                            {(pickup.status === "CANCELLED" ||
+                              pickup.status === "COMPLETED") && (
+                              <span className="muted">
+                                No actions available
+                              </span>
+                            )}
 
-    <button
-      className="btn btn-small"
-      onClick={() => onLoadPickupHistory(pickup.id)}
-    >
-      History
-    </button>
-  </div>
-</td>
+                            <button
+                              className="btn btn-small"
+                              onClick={() => onLoadPickupHistory(pickup.id)}
+                            >
+                              History
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </section>
-)}
+      {(data.actions.createShipment || data.actions.schedulePickup) && (
+        <div className="consolidations-section">
+          <h3>Consolidated Shipments</h3>
 
-        {(data.actions.createShipment || data.actions.schedulePickup) && (
-          <div className="consolidations-section">
-            <h3>Consolidated Shipments</h3>
+          {!data.consolidations || data.consolidations.length === 0 ? (
+            <p className="muted">No consolidated shipments yet.</p>
+          ) : (
+            data.consolidations.map((group) => (
+              <div className="consolidation-item" key={group.id}>
+                <strong>Consolidation ID: </strong>
+                <span className="mono">{group.id}</span>
 
-            {!data.consolidations || data.consolidations.length === 0 ? (
-              <p className="muted">No consolidated shipments yet.</p>
-            ) : (
-              data.consolidations.map((group) => (
-                <div className="consolidation-item" key={group.id}>
-                  <strong>Consolidation ID: </strong>
-                  <span className="mono">{group.id}</span>
+                <p>
+                  <strong>Merchant:</strong> {group.merchantEmail}
+                </p>
 
-                  <p>
-                    <strong>Merchant:</strong> {group.merchantEmail}
-                  </p>
+                <p>
+                  <strong>Included shipments:</strong>{" "}
+                  {group.shipmentIds.length}
+                </p>
+                <p>
+                  <strong>Parcel count:</strong> {group.parcelCount}
+                </p>
 
-                  <p>
-                    <strong>Included shipments:</strong> {group.shipmentIds.length}
-                  </p>
-                  <p>
-                    <strong>Parcel count:</strong> {group.parcelCount}
-                  </p>
+                <p>
+                  <strong>Combined weight:</strong> {group.totalWeightKg} kg
+                </p>
 
-                  <p>
-                    <strong>Combined weight:</strong> {group.totalWeightKg} kg
-                  </p>
+                {data.actions.schedulePickup && (
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => onScheduleConsolidatedPickup(group)}
+                  >
+                    Schedule group pickup
+                  </button>
+                )}
 
-                  {data.actions.schedulePickup && (
-                    <button
-                      className="btn btn-primary"
-                      onClick={() => onScheduleConsolidatedPickup(group)}
-                    >
-                      Schedule group pickup
-                    </button>
-                  )}
+                <ul>
+                  {group.shipmentIds.map((id) => {
+                    const shipment = data.shipments.find((s) => s.id === id);
 
-                 <ul>
-                   {group.shipmentIds.map((id) => {
-                     const shipment = data.shipments.find((s) => s.id === id);
+                    return (
+                      <li
+                        key={id}
+                        className="mono"
+                        title={`Internal ID: ${id}`}
+                      >
+                        {shipment?.reference || id}
+                      </li>
+                    );
+                  })}
+                </ul>
 
-                     return (
-                       <li
-                         key={id}
-                         className="mono"
-                         title={`Internal ID: ${id}`}
-                       >
-                         {shipment?.reference || id}
-                       </li>
-                     );
-                   })}
-                 </ul>
-
-
-
-                  <small className="muted">
-                    Created: {new Date(group.createdAt).toLocaleString()}
-                  </small>
-                </div>
-              ))
-            )}
-          </div>
-        )}
+                <small className="muted">
+                  Created: {new Date(group.createdAt).toLocaleString()}
+                </small>
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </div>
-  )
+  );
 }
 
 /* ---------- New shipment ---------- */
+function NewShipment({ data, onCreate, token }) {
+  const senders = (data.addresses || []).filter((a) => a.type === "SENDER");
 
-function NewShipment({ data, onCreate }) {
-  const senders = data.addresses.filter(
-    (a) => a.type === 'SENDER'
-  )
+  const recipients = data.recipientAddresses || [];
 
-  const recipients = data.recipientAddresses || []
- const [form, setForm] = useState({
-   customerEmail: '',
-   senderAddressId: '',
-   recipientAddressId: '',
-   weightKg: '',
-   service: 'STANDARD',
-   contents: '',
-   lengthCm: '',
-   widthCm: '',
-   heightCm: '',
- })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const set = (f) => (e) => setForm({ ...form, [f]: e.target.value })
+  const [form, setForm] = useState({
+    customerEmail: "",
+    senderAddressId: "",
+    recipientAddressId: "",
+    weightKg: "",
+    service: "STANDARD",
+    contents: "",
+    lengthCm: "",
+    widthCm: "",
+    heightCm: "",
+    price: "",
+    insured: false,
+    fragile: false,
+    cashOnDelivery: false,
+  });
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [quotes, setQuotes] = useState(null);
+  const [selectedCarrier, setSelectedCarrier] = useState("");
+
+  const set = (field) => (e) => {
+    const value =
+      e.target.type === "checkbox" ? e.target.checked : e.target.value;
+
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+
+    setQuotes(null);
+    setSelectedCarrier("");
+  };
 
   if (senders.length === 0 || recipients.length === 0) {
     return (
@@ -1223,55 +1271,195 @@ function NewShipment({ data, onCreate }) {
         <Empty
           title="Add your addresses first"
           text="You need at least one sender and one recipient address before creating a shipment."
-          action={<a className="btn btn-primary" href="#/addresses">Go to address book</a>}
+          action={
+            <a className="btn btn-primary" href="#/addresses">
+              Go to address book
+            </a>
+          }
         />
       </div>
-    )
+    );
   }
 
-  async function submit(e) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-
-    const result = await onCreate({
+  function buildShipmentData() {
+    return {
       customerEmail: form.customerEmail,
       senderAddressId: form.senderAddressId,
       recipientAddressId: form.recipientAddressId,
       weightKg: Number(form.weightKg),
       service: form.service,
+
+      // Automatically determined from the selected service
+      fastDelivery: form.service !== "STANDARD",
+
       contents: form.contents
-        .split(',')
-        .map(item => item.trim())
+        .split(",")
+        .map((item) => item.trim())
         .filter(Boolean),
+
       dimensions: {
         lengthCm: Number(form.lengthCm),
         widthCm: Number(form.widthCm),
         heightCm: Number(form.heightCm),
       },
-    })
 
-    setBusy(false)
+      price: Number(form.price),
+      insured: form.insured,
+      fragile: form.fragile,
+      cashOnDelivery: form.cashOnDelivery,
+    };
+  }
 
-    if (result.success) {
-      setForm({ ...form, customerEmail: '', weightKg: '' })
-      window.location.hash = '/shipments'
-    } else {
-      setError(result.message || 'Could not create shipment.')
+  async function compareQuotes(e) {
+    e.preventDefault();
+
+    setBusy(true);
+    setError("");
+    setQuotes(null);
+    setSelectedCarrier("");
+
+    try {
+      const shipmentData = buildShipmentData();
+
+      const [fastShipQuote, nileExpressQuote] = await Promise.all([
+        calculateQuote(shipmentData, "FastShip", token),
+        calculateQuote(shipmentData, "NileExpress", token),
+      ]);
+
+      setQuotes({
+        FastShip: fastShipQuote,
+        NileExpress: nileExpressQuote,
+      });
+    } catch (err) {
+      setError(err.message || "Could not calculate quotes.");
+    } finally {
+      setBusy(false);
     }
+  }
+
+  async function createSelectedShipment() {
+    if (!selectedCarrier || !quotes) {
+      setError("Please select a carrier first.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const selectedQuote = quotes[selectedCarrier];
+
+      const shipmentData = {
+        ...buildShipmentData(),
+        carrierName: selectedCarrier,
+        shippingPrice: selectedQuote.totalPrice,
+      };
+
+      const result = await onCreate(shipmentData);
+
+      if (result.success) {
+        setForm({
+          customerEmail: "",
+          senderAddressId: "",
+          recipientAddressId: "",
+          weightKg: "",
+          service: "STANDARD",
+          contents: "",
+          lengthCm: "",
+          widthCm: "",
+          heightCm: "",
+          price: "",
+          insured: false,
+          fragile: false,
+          cashOnDelivery: false,
+        });
+
+        setQuotes(null);
+        setSelectedCarrier("");
+        window.location.hash = "/shipments";
+      } else {
+        setError(result.message || "Could not create shipment.");
+      }
+    } catch (err) {
+      setError(err.message || "Could not create shipment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function QuoteCard({ carrier, quote }) {
+    const isSelected = selectedCarrier === carrier;
+
+    return (
+      <div className={`quote-card ${isSelected ? "selected" : ""}`}>
+        <div className="quote-card-header">
+          <h3>{carrier}</h3>
+          {isSelected && <span className="selected-tag">Selected</span>}
+        </div>
+
+        <div className="quote-details">
+          <div>
+            <span>Base price</span>
+            <strong>{quote.basePrice}</strong>
+          </div>
+          <div>
+            <span>Insurance</span>
+            <strong>{quote.insurancePrice}</strong>
+          </div>
+          <div>
+            <span>Fragile handling</span>
+            <strong>{quote.fragilePrice}</strong>
+          </div>
+          <div>
+            <span>Fast shipping</span>
+            <strong>{quote.fastShippingPrice}</strong>
+          </div>
+          <div>
+            <span>Cash on delivery</span>
+            <strong>{quote.codPrice}</strong>
+          </div>
+        </div>
+
+        <div className="quote-total">
+          <span>Total price</span>
+          <strong>{quote.totalPrice}</strong>
+        </div>
+
+        <button
+          type="button"
+          className={`quote-select-btn ${isSelected ? "active" : ""}`}
+          onClick={() => setSelectedCarrier(carrier)}
+        >
+          {isSelected ? "Carrier selected" : "Choose this carrier"}
+        </button>
+      </div>
+    );
   }
 
   return (
     <div className="card narrow">
-      <form onSubmit={submit} className="form">
+      <form onSubmit={compareQuotes} className="form">
+        <h2>New shipment</h2>
+
         <label>
           Customer email
-          <input type="email" value={form.customerEmail} onChange={set('customerEmail')} placeholder="customer@example.com" required />
+          <input
+            type="email"
+            value={form.customerEmail}
+            onChange={set("customerEmail")}
+            placeholder="customer@example.com"
+            required
+          />
         </label>
+
         <div className="two-col">
           <label>
             Ship from
-            <select value={form.senderAddressId} onChange={set('senderAddressId')} required>
+            <select
+              value={form.senderAddressId}
+              onChange={set("senderAddressId")}
+              required
+            >
               <option value="">Choose a sender</option>
               {senders.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -1280,9 +1468,14 @@ function NewShipment({ data, onCreate }) {
               ))}
             </select>
           </label>
+
           <label>
             Ship to
-            <select value={form.recipientAddressId} onChange={set('recipientAddressId')} required>
+            <select
+              value={form.recipientAddressId}
+              onChange={set("recipientAddressId")}
+              required
+            >
               <option value="">Choose a recipient</option>
               {recipients.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -1292,14 +1485,23 @@ function NewShipment({ data, onCreate }) {
             </select>
           </label>
         </div>
+
         <div className="two-col">
           <label>
             Weight (kg)
-            <input type="number" min="0.1" step="0.1" value={form.weightKg} onChange={set('weightKg')} required />
+            <input
+              type="number"
+              min="0.1"
+              step="0.1"
+              value={form.weightKg}
+              onChange={set("weightKg")}
+              required
+            />
           </label>
+
           <label>
-            Service
-            <select value={form.service} onChange={set('service')}>
+            Shipping service
+            <select value={form.service} onChange={set("service")}>
               <option value="STANDARD">Standard</option>
               <option value="EXPRESS">Express</option>
               <option value="OVERNIGHT">Overnight</option>
@@ -1307,38 +1509,98 @@ function NewShipment({ data, onCreate }) {
           </label>
         </div>
 
-        <div className="two-col">
+        <label>
+          Parcel contents
+          <input
+            value={form.contents}
+            onChange={set("contents")}
+            placeholder="Books, Notebook, Clothes"
+            required
+          />
+        </label>
+
+        <label>
+          Item price / declared value
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.price}
+            onChange={set("price")}
+            required
+          />
+        </label>
+
+        <div className="three-col">
           <label>
-            Parcel contents
+            Length (cm)
             <input
-              value={form.contents}
-              onChange={set('contents')}
-              placeholder="Books, Notebook, Clothes"
+              type="number"
+              min="0.1"
+              step="0.1"
+              value={form.lengthCm}
+              onChange={set("lengthCm")}
+              required
+            />
+          </label>
+
+          <label>
+            Width (cm)
+            <input
+              type="number"
+              min="0.1"
+              step="0.1"
+              value={form.widthCm}
+              onChange={set("widthCm")}
+              required
+            />
+          </label>
+
+          <label>
+            Height (cm)
+            <input
+              type="number"
+              min="0.1"
+              step="0.1"
+              value={form.heightCm}
+              onChange={set("heightCm")}
               required
             />
           </label>
         </div>
 
-        <div className="three-col">
+        <div className="optional-services">
+          <label>Optional services</label>
+
           <label>
-            Length (cm)
-            <input type="number" min="0.1" step="0.1" value={form.lengthCm}
-              onChange={set('lengthCm')} required />
+            <input
+              type="checkbox"
+              checked={form.insured}
+              onChange={set("insured")}
+            />
+            Insurance
           </label>
+
           <label>
-            Width (cm)
-            <input type="number" min="0.1" step="0.1" value={form.widthCm}
-              onChange={set('widthCm')} required />
+            <input
+              type="checkbox"
+              checked={form.fragile}
+              onChange={set("fragile")}
+            />
+            Fragile handling
           </label>
+
           <label>
-            Height (cm)
-            <input type="number" min="0.1" step="0.1" value={form.heightCm}
-              onChange={set('heightCm')} required />
+            <input
+              type="checkbox"
+              checked={form.cashOnDelivery}
+              onChange={set("cashOnDelivery")}
+            />
+            Cash on delivery
           </label>
         </div>
-
-        <button className="btn btn-primary" disabled={busy}>
-          {busy ? 'Creating…' : 'Create shipment'}
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? "Calculating..." : "Compare quotes"}
         </button>
 
         {error && (
@@ -1347,38 +1609,62 @@ function NewShipment({ data, onCreate }) {
           </div>
         )}
       </form>
+      {quotes && (
+        <div className="quotes-section">
+          <h2>Available quotes</h2>
+          <p className="quotes-subtitle">
+            Compare shipping costs and choose your preferred carrier.
+          </p>
+
+          <div className="quote-grid">
+            <QuoteCard carrier="FastShip" quote={quotes.FastShip} />
+
+            <QuoteCard carrier="NileExpress" quote={quotes.NileExpress} />
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary create-shipment-btn"
+            disabled={!selectedCarrier || busy}
+            onClick={createSelectedShipment}
+          >
+            {busy ? "Creating..." : "Create shipment"}
+          </button>
+
+          {!selectedCarrier && (
+            <p className="select-hint">Select a carrier to continue.</p>
+          )}
+        </div>
+      )}
     </div>
-  )
+  );
 }
 
 /* ---------- Address book ---------- */
 
 function Addresses({ data, onAdd, onDelete, isCustomer }) {
- const [form, setForm] = useState({
-   type: isCustomer ? 'RECIPIENT' : 'SENDER',
-   name: '',
-   street: '',
-   city: ''
- })
+  const [form, setForm] = useState({
+    type: isCustomer ? "RECIPIENT" : "SENDER",
+    name: "",
+    street: "",
+    city: "",
+  });
 
- const [filter, setFilter] = useState(isCustomer ? 'RECIPIENT' : 'ALL')
- const [busy, setBusy] = useState(false)
+  const [filter, setFilter] = useState(isCustomer ? "RECIPIENT" : "ALL");
+  const [busy, setBusy] = useState(false);
 
- const set = (f) => (e) =>
-   setForm({ ...form, [f]: e.target.value })
+  const set = (f) => (e) => setForm({ ...form, [f]: e.target.value });
 
- const list = data.addresses.filter((a) =>
-   isCustomer
-     ? a.type === 'RECIPIENT'
-     : filter === 'ALL' || a.type === filter
- )
+  const list = data.addresses.filter((a) =>
+    isCustomer ? a.type === "RECIPIENT" : filter === "ALL" || a.type === filter,
+  );
 
   async function submit(e) {
-    e.preventDefault()
-    setBusy(true)
-    const ok = await onAdd(form)
-    setBusy(false)
-    if (ok) setForm({ ...form, name: '', street: '', city: '' })
+    e.preventDefault();
+    setBusy(true);
+    const ok = await onAdd(form);
+    setBusy(false);
+    if (ok) setForm({ ...form, name: "", street: "", city: "" });
   }
 
   return (
@@ -1388,34 +1674,49 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
           <h2>Add an address</h2>
         </div>
         <form onSubmit={submit} className="form">
-            {!isCustomer && (
-          <div className="segmented">
-            {['SENDER', 'RECIPIENT'].map((t) => (
-              <button
-                type="button"
-                key={t}
-                className={form.type === t ? 'active' : ''}
-                onClick={() => setForm({ ...form, type: t })}
-              >
-                {t === 'SENDER' ? 'Sender' : 'Recipient'}
-              </button>
-            ))}
-          </div>
+          {!isCustomer && (
+            <div className="segmented">
+              {["SENDER", "RECIPIENT"].map((t) => (
+                <button
+                  type="button"
+                  key={t}
+                  className={form.type === t ? "active" : ""}
+                  onClick={() => setForm({ ...form, type: t })}
+                >
+                  {t === "SENDER" ? "Sender" : "Recipient"}
+                </button>
+              ))}
+            </div>
           )}
           <label>
             Name
-            <input value={form.name} onChange={set('name')} placeholder="Full name or company" required />
+            <input
+              value={form.name}
+              onChange={set("name")}
+              placeholder="Full name or company"
+              required
+            />
           </label>
           <label>
             Street
-            <input value={form.street} onChange={set('street')} placeholder="Street and number" required />
+            <input
+              value={form.street}
+              onChange={set("street")}
+              placeholder="Street and number"
+              required
+            />
           </label>
           <label>
             City
-            <input value={form.city} onChange={set('city')} placeholder="City" required />
+            <input
+              value={form.city}
+              onChange={set("city")}
+              placeholder="City"
+              required
+            />
           </label>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save address'}
+            {busy ? "Saving…" : "Save address"}
           </button>
         </form>
       </div>
@@ -1427,10 +1728,14 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
           </h2>
           {!isCustomer && (
             <div className="segmented">
-              {[['ALL', 'All'], ['SENDER', 'Senders'], ['RECIPIENT', 'Recipients']].map(([v, l]) => (
+              {[
+                ["ALL", "All"],
+                ["SENDER", "Senders"],
+                ["RECIPIENT", "Recipients"],
+              ].map(([v, l]) => (
                 <button
                   key={v}
-                  className={filter === v ? 'active' : ''}
+                  className={filter === v ? "active" : ""}
                   onClick={() => setFilter(v)}
                 >
                   {l}
@@ -1440,7 +1745,10 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
           )}
         </div>
         {list.length === 0 ? (
-          <Empty title="No addresses" text="Saved addresses will appear here." />
+          <Empty
+            title="No addresses"
+            text="Saved addresses will appear here."
+          />
         ) : (
           <div className="addr-grid">
             {list.map((a) => (
@@ -1450,14 +1758,16 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
         )}
       </div>
     </div>
-  )
+  );
 }
 
 function AddressCard({ a, onDelete }) {
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(false);
   return (
     <div className="addr">
-      <span className={'badge badge-' + a.type.toLowerCase()}>{a.type === 'SENDER' ? 'Sender' : 'Recipient'}</span>
+      <span className={"badge badge-" + a.type.toLowerCase()}>
+        {a.type === "SENDER" ? "Sender" : "Recipient"}
+      </span>
       <strong>{a.name}</strong>
       <span className="muted">
         {a.street}, {a.city}
@@ -1465,10 +1775,16 @@ function AddressCard({ a, onDelete }) {
       <div className="addr-actions">
         {confirming ? (
           <>
-            <button className="btn btn-small btn-danger" onClick={() => onDelete(a.id)}>
+            <button
+              className="btn btn-small btn-danger"
+              onClick={() => onDelete(a.id)}
+            >
               Confirm delete
             </button>
-            <button className="btn btn-small" onClick={() => setConfirming(false)}>
+            <button
+              className="btn btn-small"
+              onClick={() => setConfirming(false)}
+            >
               Cancel
             </button>
           </>
@@ -1482,40 +1798,39 @@ function AddressCard({ a, onDelete }) {
         )}
       </div>
     </div>
-  )
+  );
 }
 
 /* ---------- Pickup modal ---------- */
 
-
 function PickupModal({ shipment, onClose, onSubmit }) {
   const [form, setForm] = useState({
-    date: '',
-    window: 'MORNING'
-  })
+    date: "",
+    window: "MORNING",
+  });
 
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = new Date().toISOString().slice(0, 10);
 
   async function submit(e) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
+    e.preventDefault();
+    setBusy(true);
+    setError("");
 
     try {
-      const result = await onSubmit(form)
+      const result = await onSubmit(form);
 
       if (result === false) {
-        setError('Could not schedule pickup. Please try again.')
+        setError("Could not schedule pickup. Please try again.");
       } else if (result?.success === false) {
-        setError(result.message || 'Could not schedule pickup.')
+        setError(result.message || "Could not schedule pickup.");
       }
     } catch (e) {
-      setError(e.message || 'Could not schedule pickup.')
+      setError(e.message || "Could not schedule pickup.");
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
@@ -1535,9 +1850,7 @@ function PickupModal({ shipment, onClose, onSubmit }) {
               type="date"
               min={today}
               value={form.date}
-              onChange={(e) =>
-                setForm({ ...form, date: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, date: e.target.value })}
               required
             />
           </label>
@@ -1546,9 +1859,7 @@ function PickupModal({ shipment, onClose, onSubmit }) {
             Time window
             <select
               value={form.window}
-              onChange={(e) =>
-                setForm({ ...form, window: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, window: e.target.value })}
             >
               <option value="MORNING">Morning (8:00 – 12:00)</option>
               <option value="AFTERNOON">Afternoon (12:00 – 17:00)</option>
@@ -1563,47 +1874,71 @@ function PickupModal({ shipment, onClose, onSubmit }) {
           )}
 
           <div className="modal-actions">
-            <button
-              type="button"
-              className="btn"
-              onClick={onClose}
-            >
+            <button type="button" className="btn" onClick={onClose}>
               Cancel
             </button>
 
             <button className="btn btn-primary" disabled={busy}>
-              {busy ? 'Scheduling…' : 'Schedule'}
+              {busy ? "Scheduling…" : "Schedule"}
             </button>
           </div>
         </form>
       </div>
     </div>
-  )
+  );
 }
-
 
 function ShipmentLabelModal({ label, onClose }) {
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal shipment-label" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal shipment-label"
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2>Shipment label</h2>
-        <p><strong>Label number:</strong> <span className="mono">{label.labelNumber}</span></p>
-        <p><strong>Shipment:</strong> {label.shipmentReference}</p>
-        <p><strong>From:</strong> {label.sender}</p>
-        <p><strong>To:</strong> {label.recipient}</p>
-        <p><strong>Weight:</strong> {label.weightKg} kg</p>
-        <p><strong>Service:</strong> {label.service}</p>
-        <p><strong>Contents:</strong> {(label.contents || []).join(', ')}</p>
+        <p>
+          <strong>Label number:</strong>{" "}
+          <span className="mono">{label.labelNumber}</span>
+        </p>
+        <p>
+          <strong>Shipment:</strong> {label.shipmentReference}
+        </p>
+        <p>
+          <strong>From:</strong> {label.sender}
+        </p>
+        <p>
+          <strong>To:</strong> {label.recipient}
+        </p>
+        <p>
+          <strong>Weight:</strong> {label.weightKg} kg
+        </p>
+        <p>
+          <strong>Service:</strong> {label.service}
+        </p>
+        <p>
+          <strong>Contents:</strong> {(label.contents || []).join(", ")}
+        </p>
         {label.dimensions && (
-          <p><strong>Dimensions:</strong> {label.dimensions.lengthCm} × {label.dimensions.widthCm} × {label.dimensions.heightCm} cm</p>
+          <p>
+            <strong>Dimensions:</strong> {label.dimensions.lengthCm} ×{" "}
+            {label.dimensions.widthCm} × {label.dimensions.heightCm} cm
+          </p>
         )}
         <div className="modal-actions">
-          <button type="button" className="btn" onClick={onClose}>Close</button>
-          <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print label</button>
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => window.print()}
+          >
+            Print label
+          </button>
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 function Empty({ title, text, action }) {
@@ -1614,29 +1949,23 @@ function Empty({ title, text, action }) {
       <p className="muted">{text}</p>
       {action}
     </div>
-  )
+  );
 }
-
-
-
-
-
-
 
 function ReschedulePickupModal({ pickup, onClose, onSubmit }) {
   const [form, setForm] = useState({
     date: pickup.date,
-    window: pickup.window
-  })
+    window: pickup.window,
+  });
 
-  const [busy, setBusy] = useState(false)
-  const today = new Date().toISOString().slice(0, 10)
+  const [busy, setBusy] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
 
   async function submit(e) {
-    e.preventDefault()
-    setBusy(true)
-    await onSubmit(pickup.id, form)
-    setBusy(false)
+    e.preventDefault();
+    setBusy(true);
+    await onSubmit(pickup.id, form);
+    setBusy(false);
   }
 
   return (
@@ -1644,9 +1973,7 @@ function ReschedulePickupModal({ pickup, onClose, onSubmit }) {
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2>Reschedule pickup</h2>
 
-        <p className="muted">
-          Assigned driver: {pickup.driverName}
-        </p>
+        <p className="muted">Assigned driver: {pickup.driverName}</p>
 
         <form onSubmit={submit} className="form">
           <label>
@@ -1655,9 +1982,7 @@ function ReschedulePickupModal({ pickup, onClose, onSubmit }) {
               type="date"
               min={today}
               value={form.date}
-              onChange={(e) =>
-                setForm({ ...form, date: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, date: e.target.value })}
               required
             />
           </label>
@@ -1666,9 +1991,7 @@ function ReschedulePickupModal({ pickup, onClose, onSubmit }) {
             New time window
             <select
               value={form.window}
-              onChange={(e) =>
-                setForm({ ...form, window: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, window: e.target.value })}
             >
               <option value="MORNING">Morning (8:00 – 12:00)</option>
               <option value="AFTERNOON">Afternoon (12:00 – 17:00)</option>
@@ -1677,23 +2000,16 @@ function ReschedulePickupModal({ pickup, onClose, onSubmit }) {
           </label>
 
           <div className="modal-actions">
-            <button
-              type="button"
-              className="btn"
-              onClick={onClose}
-            >
+            <button type="button" className="btn" onClick={onClose}>
               Cancel
             </button>
 
-            <button
-              className="btn btn-primary"
-              disabled={busy}
-            >
-              {busy ? 'Saving…' : 'Save changes'}
+            <button className="btn btn-primary" disabled={busy}>
+              {busy ? "Saving…" : "Save changes"}
             </button>
           </div>
         </form>
       </div>
     </div>
-  )
+  );
 }

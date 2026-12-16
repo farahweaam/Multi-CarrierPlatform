@@ -7,7 +7,7 @@ const DEMO = [
   { label: 'Admin', email: 'admin@ship.com', password: 'admin123' },
   { label: 'Dispatcher', email: 'dispatch@ship.com', password: 'dispatch123' },
 
-  { label: 'Merchant', email: 'merchant@merchant.com', password: '123456' },
+  { label: 'Merchant', email: 'merchant@shop.com', password: '123456' },
 
   { label: 'Customer 1', email: 'test2@test.com', password: '123456' },
   { label: 'Customer 2', email: 'test@test.com', password: '123456' },

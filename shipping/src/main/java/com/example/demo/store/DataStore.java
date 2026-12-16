@@ -2,60 +2,105 @@
 package com.example.demo.store;
 
 import com.example.demo.model.*;
-import org.springframework.stereotype.Component;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-@Component
 public class DataStore {
-    private final AtomicLong shipmentCounter = new AtomicLong(0);
-    public final Map<String, User> users =
-            new ConcurrentHashMap<>();
 
-    public final Map<String, String> sessions =
-            new ConcurrentHashMap<>();
+        private static final DataStore INSTANCE = new DataStore();
+        private final AtomicLong shipmentCounter = new AtomicLong(0);
+        public final Map<String, User> users = new ConcurrentHashMap<>();
 
-    public final Map<String, Address> addresses =
-            new ConcurrentHashMap<>();
+        public final Map<String, String> sessions = new ConcurrentHashMap<>();
 
-    public final List<PickupAuditEntry> pickupAuditHistory =
-            new CopyOnWriteArrayList<>();
-    // Mutable shipment collection
-    public final List<Shipment> shipments =
-            new CopyOnWriteArrayList<>(List.of(
+        public final Map<String, Address> addresses = new ConcurrentHashMap<>();
 
-            ));
+        public final List<PickupAuditEntry> pickupAuditHistory = new CopyOnWriteArrayList<>();
+        // Mutable shipment collection
+        public final List<Shipment> shipments = new CopyOnWriteArrayList<>(List.of(
+                new Shipment(
+                                "SHP002",
+                                "REF1002",
+                                "merchant@shop.com",
+                                "test2@test.com",
+                                "A4",
+                                "A3",
+                                5.0,
+                                "Standard",
+                                List.of("Books", "Notebook", "Pens"),
+                                new ParcelDimensions(40, 30, 15),
+                                2500.0,
+                                "Aramex",
+                                100.0), 
+                new Shipment(
+                                "SHP002",
+                                "REF1002",
+                                "merchant@shop.com",
+                                "customer2@example.com",
+                                "A2",
+                                "A1",
+                                5.0,
+                                "Standard",
+                                List.of("Books", "Notebook", "Pens"),
+                                new ParcelDimensions(40, 30, 15),
+                                2500.0,
+                                "Aramex",
+                                100.0)
+        ));
 
-    public final Map<String, String> driverAccounts =
-            new ConcurrentHashMap<>();
+        public final Map<String, String> driverAccounts = new ConcurrentHashMap<>();
 
-    // Stores consolidated shipment groups
-    public final Map<String, ConsolidatedShipment> consolidations =
-            new ConcurrentHashMap<>();
+        // Stores consolidated shipment groups
+        public final Map<String, ConsolidatedShipment> consolidations = new ConcurrentHashMap<>();
 
-    public String nextShipmentReference() {
-        return "SHP-%04d".formatted(shipmentCounter.incrementAndGet());
-    }
+        public String nextShipmentReference() {
+                return "SHP-%04d".formatted(shipmentCounter.incrementAndGet());
+        }
 
-    public final Map<String, ShipmentLabel> shipmentLabels =
-            new ConcurrentHashMap<>();
+        public final Map<String, ShipmentLabel> shipmentLabels = new ConcurrentHashMap<>();
 
-    public final Map<String, CourierReservation> courierReservations =
-            new ConcurrentHashMap<>();
+        public final Map<String, CourierReservation> courierReservations = new ConcurrentHashMap<>();
 
-    public final Map<String, PickupRequest> pickupRequests =
-            new ConcurrentHashMap<>();
+        public final Map<String, PickupRequest> pickupRequests = new ConcurrentHashMap<>();
 
-    public final Map<String, Driver> drivers =
-            new ConcurrentHashMap<>();
-    public DataStore() {
-        drivers.put("D1", new Driver("D1", "Ahmed Hassan"));
-        drivers.put("D2", new Driver("D2", "Omar Ali"));
-        drivers.put("D3", new Driver("D3", "Mohamed Samir"));
-        driverAccounts.put("ahmed.driver@ship.com", "D1");
-        driverAccounts.put("omar.driver@ship.com", "D2");
-        driverAccounts.put("mohamed.driver@ship.com", "D3");
-    }
+        public final Map<String, Driver> drivers = new ConcurrentHashMap<>();
+
+        private DataStore() {
+                drivers.put("D1", new Driver("D1", "Ahmed Hassan"));
+                drivers.put("D2", new Driver("D2", "Omar Ali"));
+                drivers.put("D3", new Driver("D3", "Mohamed Samir"));
+                driverAccounts.put("ahmed.driver@ship.com", "D1");
+                driverAccounts.put("omar.driver@ship.com", "D2");
+                driverAccounts.put("mohamed.driver@ship.com", "D3");
+
+                Address customerAddress1 = new Address(
+                                "A1", "test2@test.com", "RECIPIENT",
+                                "Ahmed", "Nasr City", "Cairo");
+
+                Address merchantAddress1 = new Address(
+                                "A2", "merchant@shop.com", "SENDER",
+                                "Store 1", "Heliopolis", "Cairo");
+
+                Address customerAddress2 = new Address(
+                                "A3", "test2@test.com", "RECIPIENT",
+                                "Sara", "Maadi", "Cairo");
+
+                Address merchantAddress2 = new Address(
+                                "A4", "merchant@shop.com", "SENDER",
+                                "Store 2", "Dokki", "Giza");
+
+                addresses.put(customerAddress1.id(), customerAddress1);
+                addresses.put(merchantAddress1.id(), merchantAddress1);
+                addresses.put(customerAddress2.id(), customerAddress2);
+                addresses.put(merchantAddress2.id(), merchantAddress2);
+
+        }
+
+
+
+        public static DataStore getInstance() {
+                return INSTANCE;
+        }
 }

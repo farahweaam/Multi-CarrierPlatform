@@ -9,13 +9,12 @@ import java.util.*;
 
 @Service
 public class TrackingService {
-    private final DataStore store;
+    private final DataStore store= DataStore.getInstance();
     private final List<ShipmentObserver> observers;
     private final List<CarrierTrackingAdapter> adapters;
 
-    public TrackingService(DataStore store, List<ShipmentObserver> observers,
+    public TrackingService(List<ShipmentObserver> observers,
                            List<CarrierTrackingAdapter> adapters) {
-        this.store = store;
         this.observers = observers;
         this.adapters = adapters;
     }
