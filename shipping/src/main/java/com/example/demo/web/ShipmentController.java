@@ -122,7 +122,7 @@ public class ShipmentController {
                 try {
                         Shipment shipment = new ShipmentBuilder()
                                         .reference(store.nextShipmentReference())
-                                        .merchantEmail(user.email())
+                                        .merchantEmail(user.role() == Role.ADMIN ? sender.ownerEmail() : user.email())
                                         .customerEmail(customerEmail)
                                         .senderAddressId(request.senderAddressId())
                                         .recipientAddressId(request.recipientAddressId())
@@ -296,9 +296,9 @@ public class ShipmentController {
 
                 String courier = request.courierName().trim().toUpperCase();
 
-                if (!List.of("DHL", "FEDEX", "ARAMEX").contains(courier)) {
+                if (!List.of("FASTSHIP", "NILEEXPRESS").contains(courier)) {
                         throw new ResponseStatusException(
-                                        HttpStatus.BAD_REQUEST, "Unsupported courier");
+                                HttpStatus.BAD_REQUEST, "Unsupported courier");
                 }
 
                 CourierReservation existing = store.courierReservations.get(shipment.id());

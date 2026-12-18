@@ -542,4 +542,86 @@ public class PickupFacade {
                                 isActive(p)
                 );
     }
+    public List<PickupAuditEntry> getShipmentHistory(String shipmentId) {
+
+        // Make sure the shipment exists.
+        findShipment(shipmentId);
+
+        // Find every pickup that includes this shipment.
+        java.util.Set<String> relatedPickupIds =
+                store.pickupRequests.values().stream()
+                        .filter(p -> p.getShipmentIds().contains(shipmentId))
+                        .map(PickupRequest::getId)
+                        .collect(java.util.stream.Collectors.toSet());
+
+        // Collect audit events from all those pickups.
+        return store.pickupAuditHistory.stream()
+                .filter(entry -> relatedPickupIds.contains(entry.pickupId()))
+                .sorted(Comparator.comparing(PickupAuditEntry::timestamp))
+                .toList();
+    }
+    public void ensureShipmentBelongsToMerchant(
+            String shipmentId, String merchantEmail) {
+
+        Shipment shipment = findShipment(shipmentId);
+
+        if (!shipment.merchantEmail().equalsIgnoreCase(merchantEmail)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only schedule pickups for your own shipments."
+            );
+        }
+    }
+
+    public void ensureConsolidationBelongsToMerchant(
+            String consolidationId, String merchantEmail) {
+
+        ConsolidatedShipment group = store.consolidations.get(consolidationId);
+
+        if (group == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Consolidation group not found."
+            );
+        }
+
+        boolean ownsAllShipments = group.shipmentIds().stream()
+                .map(this::findShipment)
+                .allMatch(s -> s.merchantEmail().equalsIgnoreCase(merchantEmail));
+
+        if (!ownsAllShipments) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only schedule your own consolidation groups."
+            );
+        }
+    }
+
+    public void ensurePickupBelongsToMerchant(
+            String pickupId, String merchantEmail) {
+
+        PickupRequest pickup = findPickup(pickupId);
+
+        boolean ownsAllShipments = pickup.getShipmentIds().stream()
+                .map(this::findShipment)
+                .allMatch(s -> s.merchantEmail().equalsIgnoreCase(merchantEmail));
+
+        if (!ownsAllShipments) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only manage your own pickups."
+            );
+        }
+    }
+
+    public List<PickupRequest> getMerchantPickups(String merchantEmail) {
+
+        return store.pickupRequests.values().stream()
+                .filter(p -> p.getShipmentIds().stream()
+                        .allMatch(id -> {
+                            Shipment shipment = findShipment(id);
+                            return shipment.merchantEmail()
+                                    .equalsIgnoreCase(merchantEmail);
+                        }))
+                .toList();
+    }
 }

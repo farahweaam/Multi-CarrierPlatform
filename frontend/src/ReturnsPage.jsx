@@ -1,57 +1,138 @@
-import { useState } from 'react';
 
-async function api(path, token, body) {
-  const res = await fetch('/api' + path, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: token }) },
-    body: body && JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error('Request failed: ' + res.status);
-  return res.json();
-}
+import { useState } from 'react'
+import { api, friendlyError } from './api'
 
-export default function ReturnsPage() {
-  const [form, setForm] = useState({ email: '', password: '', shipmentId: 'S1', type: 'DAMAGED', value: 500 });
-  const [token, setToken] = useState('');
-  const [message, setMessage] = useState('');
-  const [report, setReport] = useState(null);
+export default function ReturnsPage({ session }) {
+  const [shipmentId, setShipmentId] = useState('')
+  const [type, setType] = useState('DAMAGED')
+  const [value, setValue] = useState(500)
+  const [message, setMessage] = useState('')
+  const [report, setReport] = useState(null)
+  const [busy, setBusy] = useState(false)
 
-  const field = (name, type = 'text') => (
-    <input className="form-control w-auto" type={type} placeholder={name} value={form[name]}
-      onChange={(e) => setForm({ ...form, [name]: e.target.value })} />
-  );
-  const run = (task) => task().catch((e) => setMessage(e.message));
-  const login = () => run(async () => {
-    setToken((await api('/auth/login', '', form)).token);
-    setReport(null);
-    setMessage('Logged in as ' + form.email);
-  });
-  const send = (path) => run(async () => setMessage((await api('/aftersales/' + path, token, form)).message));
+  const token = session.token
+  const isStaff = ['ADMIN', 'DISPATCHER'].includes(session.role)
+
+  async function run(task) {
+    setBusy(true)
+    setMessage('')
+    try {
+      await task()
+    } catch (e) {
+      setMessage(friendlyError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function send(path) {
+    if (!shipmentId.trim()) {
+      setMessage('Enter a shipment ID first.')
+      return
+    }
+
+    run(async () => {
+      const result = await api(`/api/aftersales/${path}`, {
+        method: 'POST',
+        token,
+        body: {
+          shipmentId: shipmentId.trim(),
+          type,
+          value: Number(value),
+        },
+      })
+
+      setMessage(result.message)
+    })
+  }
+
+  function loadReport() {
+    run(async () => {
+      const result = await api('/api/aftersales/report', { token })
+      setReport(result)
+      setMessage('Report loaded successfully.')
+    })
+  }
 
   return (
     <div className="container py-4">
       <h2>Returns, Claims and Reports</h2>
+
+      <p className="text-muted">
+        Logged in as {session.email} ({session.role})
+      </p>
+
       <div className="d-flex flex-wrap gap-2 mb-3">
-        {field('email')}{field('password', 'password')}
-        <button className="btn btn-primary" onClick={login}>Log in</button>
+        <input
+          className="form-control w-auto"
+          placeholder="Shipment ID"
+          value={shipmentId}
+          onChange={(e) => setShipmentId(e.target.value)}
+        />
+
+        <button
+          className="btn btn-warning"
+          disabled={busy}
+          onClick={() => send('return')}
+        >
+          Start return
+        </button>
       </div>
+
       <div className="d-flex flex-wrap gap-2 mb-3">
-        {field('shipmentId')}
-        <button className="btn btn-warning" disabled={!token} onClick={() => send('return')}>Start return</button>
-        <select className="form-select w-auto" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-          <option>DAMAGED</option><option>LOST</option><option>LATE</option>
+        <select
+          className="form-select w-auto"
+          value={type}
+          onChange={(e) => setType(e.target.value)}
+        >
+          <option value="DAMAGED">DAMAGED</option>
+          <option value="LOST">LOST</option>
+          <option value="LATE">LATE</option>
         </select>
-        {field('value', 'number')}
-        <button className="btn btn-danger" disabled={!token} onClick={() => send('claim')}>File claim</button>
+
+        <input
+          className="form-control w-auto"
+          type="number"
+          min="0"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+
+        <button
+          className="btn btn-danger"
+          disabled={busy}
+          onClick={() => send('claim')}
+        >
+          File claim
+        </button>
       </div>
-      <button className="btn btn-dark mb-3" disabled={!token}
-        onClick={() => run(async () => setReport(await api('/aftersales/report', token)))}>Show report (staff)</button>
-      {message && <div className="alert alert-info">{message}</div>}
+
+      {isStaff && (
+        <button
+          className="btn btn-dark mb-3"
+          disabled={busy}
+          onClick={loadReport}
+        >
+          Show report
+        </button>
+      )}
+
+      {message && (
+        <div className="alert alert-info">{message}</div>
+      )}
+
       {report && (
         <table className="table table-bordered w-auto">
-          <tbody>{Object.entries(report).map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody>
+          <tbody>
+            {Object.entries(report).map(([key, val]) => (
+              <tr key={key}>
+                <th>{key}</th>
+                <td>{String(val)}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       )}
     </div>
-  );
+  )
 }

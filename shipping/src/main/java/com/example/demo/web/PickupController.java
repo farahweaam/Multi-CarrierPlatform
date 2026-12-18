@@ -54,6 +54,38 @@ public class PickupController {
             );
         }
     }
+    private void requirePickupOwnership(User user, String pickupId) {
+        if (user.role() == Role.MERCHANT) {
+            pickupFacade.ensurePickupBelongsToMerchant(
+                    pickupId, user.email()
+            );
+        }
+    }
+
+    private void requireShipmentOwnership(User user, String shipmentId) {
+        if (user.role() == Role.MERCHANT) {
+            pickupFacade.ensureShipmentBelongsToMerchant(
+                    shipmentId, user.email()
+            );
+        }
+    }
+
+    private void requireConsolidationOwnership(User user, String consolidationId) {
+        if (user.role() == Role.MERCHANT) {
+            pickupFacade.ensureConsolidationBelongsToMerchant(
+                    consolidationId, user.email()
+            );
+        }
+    }
+
+    private void requireStaffRole(User user) {
+        if (user.role() != Role.ADMIN && user.role() != Role.DISPATCHER) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only Admin or Dispatcher can perform this action."
+            );
+        }
+    }
 
     @PostMapping("/{shipmentId}")
     public PickupRequest schedule(
@@ -63,6 +95,7 @@ public class PickupController {
     ) {
         User user = authenticate(token);
         requirePickupPermission(user);
+        requireShipmentOwnership(user, shipmentId);
 
         return pickupFacade.schedulePickup(
                 shipmentId,
@@ -80,6 +113,7 @@ public class PickupController {
     ) {
         User user = authenticate(token);
         requirePickupPermission(user);
+        requireConsolidationOwnership(user, consolidationId);
 
         return pickupFacade.scheduleConsolidatedPickup(
                 consolidationId,
@@ -96,6 +130,10 @@ public class PickupController {
         User user = authenticate(token);
         requirePickupPermission(user);
 
+        if (user.role() == Role.MERCHANT) {
+            return pickupFacade.getMerchantPickups(user.email());
+        }
+
         return pickupFacade.getAllPickups();
     }
 
@@ -106,6 +144,7 @@ public class PickupController {
     ) {
         User user = authenticate(token);
         requirePickupPermission(user);
+        requirePickupOwnership(user, pickupId);
 
         return pickupFacade.getPickup(pickupId);
     }
@@ -118,6 +157,7 @@ public class PickupController {
     ) {
         User user = authenticate(token);
         requirePickupPermission(user);
+        requirePickupOwnership(user, pickupId);
 
         return pickupFacade.reschedulePickup(
                 pickupId,
@@ -126,6 +166,9 @@ public class PickupController {
                 user.email()
         );
     }
+
+
+
 
     @PostMapping("/{pickupId}/confirm")
     public PickupRequest confirm(
@@ -145,6 +188,7 @@ public class PickupController {
     ) {
         User user = authenticate(token);
         requirePickupPermission(user);
+        requirePickupOwnership(user, pickupId);
 
         return pickupFacade.cancelPickup(pickupId, user.email());
     }
@@ -167,8 +211,20 @@ public class PickupController {
     ) {
         User user = authenticate(token);
         requirePickupPermission(user);
+        requirePickupOwnership(user, pickupId);
 
         return pickupFacade.getPickupHistory(pickupId);
+    }
+    @GetMapping("/shipment/{shipmentId}/history")
+    public List<PickupAuditEntry> getShipmentHistory(
+            @RequestHeader("X-Token") String token,
+            @PathVariable String shipmentId
+    ) {
+        User user = authenticate(token);
+        requirePickupPermission(user);
+        requireShipmentOwnership(user, shipmentId);
+
+        return pickupFacade.getShipmentHistory(shipmentId);
     }
     private String requireDriver(User user) {
 
