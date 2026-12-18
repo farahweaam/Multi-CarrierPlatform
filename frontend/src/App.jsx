@@ -7,7 +7,6 @@ import Register from './Register'
 import Dashboard from './Dashboard'
 import TrackingPage from './TrackingPage';
 import ReturnsPage from './ReturnsPage';
-import CustomerQuotes from './CustomerQuotes'
 
 function useHash() {
   const read = () => window.location.hash.slice(1) || '/'
@@ -48,9 +47,6 @@ export default function App() {
     )
   }
   
-
-  if (path === '/tracking') return <TrackingPage />
-  if (path === '/returns') return <ReturnsPage />
 
 
   return <Dashboard session={session} path={path} onLogout={logout} />

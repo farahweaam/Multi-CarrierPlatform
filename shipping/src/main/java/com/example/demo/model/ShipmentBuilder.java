@@ -4,6 +4,8 @@ package com.example.demo.model;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.demo.store.DataStore;
+
 public class ShipmentBuilder {
 
     private String id;
@@ -19,6 +21,8 @@ public class ShipmentBuilder {
     private double price;
     private double shippingPrice;
     private String carrierName;
+
+    private DataStore store = DataStore.getInstance();
 
     public ShipmentBuilder id(String id) {
         this.id = id;
@@ -130,7 +134,7 @@ public class ShipmentBuilder {
         }
 
         if (id == null || id.isBlank()) {
-            id = UUID.randomUUID().toString();
+            id = store.nextShipmentId();
         }
 
         if (reference == null || reference.isBlank()) {

@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, friendlyError, calculateQuote } from "./api";
 import Logo from "./Logo";
 import CustomerQuotes from "./CustomerQuotes";
+import ReturnsPage from "./ReturnsPage";
+import TrackingPage from "./TrackingPage";
 
-const NAV = [
+/*const NAV = [
   { path: "/overview", label: "Overview", icon: "▦" },
   { path: "/shipments", label: "Shipments", icon: "▤" },
   {
@@ -18,6 +20,44 @@ const NAV = [
     label: "Carrier Catalogue",
     icon: "▤"
   }
+];*/
+
+const NAV = [
+  {
+    path: "/overview",
+    label: "Overview",
+    roles: ["ADMIN", "DISPATCHER", "MERCHANT", "CUSTOMER"],
+  },
+  {
+    path: "/shipments",
+    label: "Shipments",
+    roles: ["ADMIN", "DISPATCHER", "MERCHANT", "CUSTOMER"],
+  },
+  {
+    path: "/new-shipment",
+    label: "New shipment",
+    roles: ["ADMIN", "MERCHANT"],
+  },
+  {
+    path: "/addresses",
+    label: "Addresses",
+    roles: ["ADMIN", "MERCHANT", "CUSTOMER"],
+  },
+  {
+    path: "/customer-quotes",
+    label: "Carrier Catalogue",
+    roles: ["MERCHANT"],
+  },
+  {
+    path: "/tracking",
+    label: "Track Shipment",
+    roles: ["MERCHANT", "CUSTOMER"],
+  },
+  {
+    path: "/returns",
+    label: "Track Returns",
+    roles: ["ADMIN", "MERCHANT", "CUSTOMER"],
+  },
 ];
 
 const TITLES = {
@@ -25,7 +65,7 @@ const TITLES = {
   "/shipments": "Shipments",
   "/new-shipment": "New shipment",
   "/addresses": "Address book",
-  "/customer-quotes": "Carrier Catalogue"
+  "/customer-quotes": "Carrier Catalogue",
 };
 
 export default function Dashboard({ session, path, onLogout }) {
@@ -40,6 +80,7 @@ export default function Dashboard({ session, path, onLogout }) {
   const [rescheduleFor, setRescheduleFor] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
   const [pickupHistory, setPickupHistory] = useState(null);
+  const [cloneDraft, setCloneDraft] = useState(null);
 
   const token = session.token;
 
@@ -124,7 +165,10 @@ export default function Dashboard({ session, path, onLogout }) {
 
   async function refreshAddresses() {
     const addresses = await api("/api/addresses", { token });
-    setData((d) => ({ ...d, addresses }));
+    const recipientAddresses = data?.actions?.createShipment
+      ? await api("/api/addresses/recipients", { token })
+      : [];
+    setData((d) => ({ ...d, addresses, recipientAddresses }));
   }
 
   async function addAddress(body) {
@@ -171,15 +215,13 @@ export default function Dashboard({ session, path, onLogout }) {
 
   async function cloneShipment(id) {
     try {
-      await api(`/api/shipments/${id}/clone`, {
+      const draft = await api(`/api/shipments/${id}/clone`, {
         method: "POST",
         token,
       });
-
-      const shipments = await api("/api/shipments", { token });
-      setData((d) => ({ ...d, shipments }));
-
-      notify("Shipment cloned successfully");
+      setCloneDraft(draft);
+      window.location.hash = "/new-shipment";
+      notify("Details copied. Enter the price and choose a carrier.");
       return true;
     } catch (e) {
       handleError(e);
@@ -389,13 +431,20 @@ export default function Dashboard({ session, path, onLogout }) {
   const isCustomer = session.role === "CUSTOMER";
   const isMerchant = session.role === "MERCHANT";
 
-  const nav = isDriver
+  /*const nav = isDriver
     ? []
     : NAV.filter((n) => {
         if (n.need && !data?.actions?.[n.need]) return false;
         if (n.path === "/addresses" && isDispatcher) return false;
         return true;
-      });
+      });*/
+
+  const nav = NAV.filter((n) => {
+    // Check whether the user's role is allowed
+    if (!n.roles.includes(session.role)) return false;
+
+    return true;
+  });
 
   return (
     <div className="app">
@@ -474,10 +523,13 @@ export default function Dashboard({ session, path, onLogout }) {
                       data={data}
                       onCreate={createShipment}
                       token={token}
+                      draft={cloneDraft}
+                      onDraftUsed={() => setCloneDraft(null)}
                     />
                   )}
                   {path === "/addresses" && (
                     <Addresses
+                      session={session}
                       data={data}
                       onAdd={addAddress}
                       onDelete={deleteAddress}
@@ -487,6 +539,8 @@ export default function Dashboard({ session, path, onLogout }) {
                   {path === "/customer-quotes" && isMerchant && (
                     <CustomerQuotes />
                   )}
+                  {path === "/returns" && <ReturnsPage />}
+                  {path === "/tracking" && <TrackingPage />}
                 </>
               )}
             </>
@@ -884,7 +938,7 @@ function Shipments({
   const [serviceShipmentId, setServiceShipmentId] = useState(
     data.shipments[0]?.id || "",
   );
-  const [selectedCourier, setSelectedCourier] = useState("DHL");
+  const [selectedCourier, setSelectedCourier] = useState("Fast Ship");
   const q = query.trim().toLowerCase();
 
   const rows = useMemo(
@@ -1226,51 +1280,178 @@ function Shipments({
 }
 
 /* ---------- New shipment ---------- */
-function NewShipment({ data, onCreate, token }) {
+function QuoteCard({ carrier, quote, isSelected, onSelect }) {
+  return (
+    <div className={`quote-card ${isSelected ? "selected" : ""}`}>
+      <div className="quote-card-header">
+        <h3>{carrier}</h3>
+        {isSelected && <span className="selected-tag">Selected</span>}
+      </div>
+
+      <div className="quote-details">
+        <div>
+          <span>Base price</span>
+          <strong>{quote.basePrice}</strong>
+        </div>
+        <div>
+          <span>Insurance</span>
+          <strong>{quote.insurancePrice}</strong>
+        </div>
+        <div>
+          <span>Fragile handling</span>
+          <strong>{quote.fragilePrice}</strong>
+        </div>
+        <div>
+          <span>Fast shipping</span>
+          <strong>{quote.fastShippingPrice}</strong>
+        </div>
+        <div>
+          <span>Cash on delivery</span>
+          <strong>{quote.codPrice}</strong>
+        </div>
+      </div>
+
+      <div className="quote-total">
+        <span>Total price</span>
+        <strong>{quote.totalPrice}</strong>
+      </div>
+
+      <button
+        type="button"
+        className={`quote-select-btn ${isSelected ? "active" : ""}`}
+        onClick={onSelect}
+      >
+        {isSelected ? "Carrier selected" : "Choose this carrier"}
+      </button>
+    </div>
+  );
+}
+
+const EMPTY_FORM = {
+  customerEmail: "",
+  senderAddressId: "",
+  recipientAddressId: "",
+  weightKg: "",
+  service: "STANDARD",
+  contents: "",
+  lengthCm: "",
+  widthCm: "",
+  heightCm: "",
+  price: "",
+  insured: false,
+  fragile: false,
+  cashOnDelivery: false,
+};
+
+function NewShipment({ data, onCreate, token, draft, onDraftUsed }) {
   const senders = (data.addresses || []).filter((a) => a.type === "SENDER");
 
-  const recipients = data.recipientAddresses || [];
-
-  const [form, setForm] = useState({
-    customerEmail: "",
-    senderAddressId: "",
-    recipientAddressId: "",
-    weightKg: "",
-    service: "STANDARD",
-    contents: "",
-    lengthCm: "",
-    widthCm: "",
-    heightCm: "",
-    price: "",
-    insured: false,
-    fragile: false,
-    cashOnDelivery: false,
-  });
-
+  const [form, setForm] = useState(() =>
+    draft
+      ? {
+          ...EMPTY_FORM,
+          customerEmail: draft.customerEmail,
+          senderAddressId: draft.senderAddressId,
+          recipientAddressId: draft.recipientAddressId,
+          weightKg: String(draft.weightKg),
+          service: draft.service,
+          contents: (draft.contents || []).join(", "),
+          lengthCm: String(draft.dimensions?.lengthCm ?? ""),
+          widthCm: String(draft.dimensions?.widthCm ?? ""),
+          heightCm: String(draft.dimensions?.heightCm ?? ""),
+          price: "", // the merchant enters this
+        }
+      : EMPTY_FORM,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [quotes, setQuotes] = useState(null);
   const [selectedCarrier, setSelectedCarrier] = useState("");
 
+  // customer lookup
+  const [customerAddresses, setCustomerAddresses] = useState(null); // null = not searched yet
+  const [searchedEmail, setSearchedEmail] = useState("");
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupError, setLookupError] = useState("");
+
+  useEffect(() => {
+    if (!draft) return;
+    const email = draft.customerEmail.trim().toLowerCase();
+    setLookupBusy(true);
+    api("/api/customers/addresses?email=" + encodeURIComponent(email), {
+      token,
+    })
+      .then((list) => {
+        setCustomerAddresses(list);
+        setSearchedEmail(email);
+      })
+      .catch((err) =>
+        setLookupError(err.message || "Could not look up this customer."),
+      )
+      .finally(() => {
+        setLookupBusy(false);
+        onDraftUsed && onDraftUsed(); // use the draft only once
+      });
+  }, []);
+
+  function resetQuotes() {
+    setQuotes(null);
+    setSelectedCarrier("");
+  }
+
   const set = (field) => (e) => {
     const value =
       e.target.type === "checkbox" ? e.target.checked : e.target.value;
-
-    setForm((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
-
-    setQuotes(null);
-    setSelectedCarrier("");
+    setForm((prev) => ({ ...prev, [field]: value }));
+    resetQuotes();
   };
 
-  if (senders.length === 0 || recipients.length === 0) {
+  // typing a new email invalidates the previous search and chosen address
+  function onEmailChange(e) {
+    setForm((prev) => ({
+      ...prev,
+      customerEmail: e.target.value,
+      recipientAddressId: "",
+    }));
+    setCustomerAddresses(null);
+    setSearchedEmail("");
+    setLookupError("");
+    resetQuotes();
+  }
+
+  async function findAddresses() {
+    const email = form.customerEmail.trim().toLowerCase();
+    if (!email) {
+      setLookupError("Enter the customer's email first.");
+      return;
+    }
+
+    setLookupBusy(true);
+    setLookupError("");
+    setCustomerAddresses(null);
+    setForm((prev) => ({ ...prev, recipientAddressId: "" }));
+    resetQuotes();
+
+    try {
+      const list = await api(
+        "/api/customers/addresses?email=" + encodeURIComponent(email),
+        { token },
+      );
+      setCustomerAddresses(list);
+      setSearchedEmail(email);
+    } catch (err) {
+      setLookupError(err.message || "Could not look up this customer.");
+    } finally {
+      setLookupBusy(false);
+    }
+  }
+
+  if (senders.length === 0) {
     return (
       <div className="card">
         <Empty
-          title="Add your addresses first"
-          text="You need at least one sender and one recipient address before creating a shipment."
+          title="Add a sender address first"
+          text="You need at least one sender address before creating a shipment."
           action={
             <a className="btn btn-primary" href="#/addresses">
               Go to address book
@@ -1283,26 +1464,21 @@ function NewShipment({ data, onCreate, token }) {
 
   function buildShipmentData() {
     return {
-      customerEmail: form.customerEmail,
+      customerEmail: searchedEmail,
       senderAddressId: form.senderAddressId,
       recipientAddressId: form.recipientAddressId,
       weightKg: Number(form.weightKg),
       service: form.service,
-
-      // Automatically determined from the selected service
       fastDelivery: form.service !== "STANDARD",
-
       contents: form.contents
         .split(",")
         .map((item) => item.trim())
         .filter(Boolean),
-
       dimensions: {
         lengthCm: Number(form.lengthCm),
         widthCm: Number(form.widthCm),
         heightCm: Number(form.heightCm),
       },
-
       price: Number(form.price),
       insured: form.insured,
       fragile: form.fragile,
@@ -1313,23 +1489,22 @@ function NewShipment({ data, onCreate, token }) {
   async function compareQuotes(e) {
     e.preventDefault();
 
+    if (!form.recipientAddressId) {
+      setError("Search for a customer and choose a delivery address.");
+      return;
+    }
+
     setBusy(true);
     setError("");
-    setQuotes(null);
-    setSelectedCarrier("");
+    resetQuotes();
 
     try {
       const shipmentData = buildShipmentData();
-
       const [fastShipQuote, nileExpressQuote] = await Promise.all([
         calculateQuote(shipmentData, "FastShip", token),
         calculateQuote(shipmentData, "NileExpress", token),
       ]);
-
-      setQuotes({
-        FastShip: fastShipQuote,
-        NileExpress: nileExpressQuote,
-      });
+      setQuotes({ FastShip: fastShipQuote, NileExpress: nileExpressQuote });
     } catch (err) {
       setError(err.message || "Could not calculate quotes.");
     } finally {
@@ -1347,35 +1522,17 @@ function NewShipment({ data, onCreate, token }) {
     setError("");
 
     try {
-      const selectedQuote = quotes[selectedCarrier];
-
-      const shipmentData = {
+      const result = await onCreate({
         ...buildShipmentData(),
         carrierName: selectedCarrier,
-        shippingPrice: selectedQuote.totalPrice,
-      };
-
-      const result = await onCreate(shipmentData);
+        shippingPrice: quotes[selectedCarrier].totalPrice,
+      });
 
       if (result.success) {
-        setForm({
-          customerEmail: "",
-          senderAddressId: "",
-          recipientAddressId: "",
-          weightKg: "",
-          service: "STANDARD",
-          contents: "",
-          lengthCm: "",
-          widthCm: "",
-          heightCm: "",
-          price: "",
-          insured: false,
-          fragile: false,
-          cashOnDelivery: false,
-        });
-
-        setQuotes(null);
-        setSelectedCarrier("");
+        setForm(EMPTY_FORM);
+        setCustomerAddresses(null);
+        setSearchedEmail("");
+        resetQuotes();
         window.location.hash = "/shipments";
       } else {
         setError(result.message || "Could not create shipment.");
@@ -1387,104 +1544,93 @@ function NewShipment({ data, onCreate, token }) {
     }
   }
 
-  function QuoteCard({ carrier, quote }) {
-    const isSelected = selectedCarrier === carrier;
-
-    return (
-      <div className={`quote-card ${isSelected ? "selected" : ""}`}>
-        <div className="quote-card-header">
-          <h3>{carrier}</h3>
-          {isSelected && <span className="selected-tag">Selected</span>}
-        </div>
-
-        <div className="quote-details">
-          <div>
-            <span>Base price</span>
-            <strong>{quote.basePrice}</strong>
-          </div>
-          <div>
-            <span>Insurance</span>
-            <strong>{quote.insurancePrice}</strong>
-          </div>
-          <div>
-            <span>Fragile handling</span>
-            <strong>{quote.fragilePrice}</strong>
-          </div>
-          <div>
-            <span>Fast shipping</span>
-            <strong>{quote.fastShippingPrice}</strong>
-          </div>
-          <div>
-            <span>Cash on delivery</span>
-            <strong>{quote.codPrice}</strong>
-          </div>
-        </div>
-
-        <div className="quote-total">
-          <span>Total price</span>
-          <strong>{quote.totalPrice}</strong>
-        </div>
-
-        <button
-          type="button"
-          className={`quote-select-btn ${isSelected ? "active" : ""}`}
-          onClick={() => setSelectedCarrier(carrier)}
-        >
-          {isSelected ? "Carrier selected" : "Choose this carrier"}
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div className="card narrow">
       <form onSubmit={compareQuotes} className="form">
         <h2>New shipment</h2>
 
+        {/* 1. Customer search */}
         <label>
           Customer email
-          <input
-            type="email"
-            value={form.customerEmail}
-            onChange={set("customerEmail")}
-            placeholder="customer@example.com"
-            required
-          />
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              type="email"
+              value={form.customerEmail}
+              onChange={onEmailChange}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  findAddresses();
+                }
+              }}
+              placeholder="customer@example.com"
+              required
+              style={{ flex: 1 }}
+            />
+            <button
+              type="button"
+              className="btn"
+              onClick={findAddresses}
+              disabled={lookupBusy}
+            >
+              {lookupBusy ? "Searching…" : "Find addresses"}
+            </button>
+          </div>
         </label>
 
-        <div className="two-col">
-          <label>
-            Ship from
-            <select
-              value={form.senderAddressId}
-              onChange={set("senderAddressId")}
-              required
-            >
-              <option value="">Choose a sender</option>
-              {senders.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.city}
-                </option>
-              ))}
-            </select>
-          </label>
+        {lookupError && (
+          <div className="form-error" role="alert">
+            {lookupError}
+          </div>
+        )}
 
-          <label>
-            Ship to
-            <select
-              value={form.recipientAddressId}
-              onChange={set("recipientAddressId")}
-              required
-            >
-              <option value="">Choose a recipient</option>
-              {recipients.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.city}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {/* 2. Choose the customer's address */}
+        {customerAddresses && customerAddresses.length === 0 && (
+          <p className="muted">
+            No saved addresses for <strong>{searchedEmail}</strong>. The
+            customer needs to add a recipient address first.
+          </p>
+        )}
+
+        {customerAddresses && customerAddresses.length > 0 && (
+          <fieldset className="address-picker">
+            <legend>Deliver to ({searchedEmail})</legend>
+            {customerAddresses.map((a) => (
+              <label key={a.id} className="address-option">
+                <input
+                  type="radio"
+                  name="recipientAddress"
+                  value={a.id}
+                  checked={form.recipientAddressId === a.id}
+                  onChange={set("recipientAddressId")}
+                />
+                <span>
+                  <strong>
+                    {a.street}, {a.city}
+                  </strong>
+                  <br />
+                  <span className="muted">{a.name}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        <label>
+          Ship from
+          <select
+            value={form.senderAddressId}
+            onChange={set("senderAddressId")}
+            required
+          >
+            <option value="">Choose a sender address</option>
+            {senders.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.street}, {a.city} ({a.name})
+              </option>
+            ))}
+          </select>
+        </label>
 
         <div className="two-col">
           <label>
@@ -1492,7 +1638,7 @@ function NewShipment({ data, onCreate, token }) {
             <input
               type="number"
               min="0.1"
-              step="0.1"
+              step="any"
               value={form.weightKg}
               onChange={set("weightKg")}
               required
@@ -1537,31 +1683,29 @@ function NewShipment({ data, onCreate, token }) {
             <input
               type="number"
               min="0.1"
-              step="0.1"
+              step="any"
               value={form.lengthCm}
               onChange={set("lengthCm")}
               required
             />
           </label>
-
           <label>
             Width (cm)
             <input
               type="number"
               min="0.1"
-              step="0.1"
+              step="any"
               value={form.widthCm}
               onChange={set("widthCm")}
               required
             />
           </label>
-
           <label>
             Height (cm)
             <input
               type="number"
               min="0.1"
-              step="0.1"
+              step="any"
               value={form.heightCm}
               onChange={set("heightCm")}
               required
@@ -1571,7 +1715,6 @@ function NewShipment({ data, onCreate, token }) {
 
         <div className="optional-services">
           <label>Optional services</label>
-
           <label>
             <input
               type="checkbox"
@@ -1580,7 +1723,6 @@ function NewShipment({ data, onCreate, token }) {
             />
             Insurance
           </label>
-
           <label>
             <input
               type="checkbox"
@@ -1589,7 +1731,6 @@ function NewShipment({ data, onCreate, token }) {
             />
             Fragile handling
           </label>
-
           <label>
             <input
               type="checkbox"
@@ -1599,6 +1740,7 @@ function NewShipment({ data, onCreate, token }) {
             Cash on delivery
           </label>
         </div>
+
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? "Calculating..." : "Compare quotes"}
         </button>
@@ -1609,6 +1751,7 @@ function NewShipment({ data, onCreate, token }) {
           </div>
         )}
       </form>
+
       {quotes && (
         <div className="quotes-section">
           <h2>Available quotes</h2>
@@ -1617,9 +1760,15 @@ function NewShipment({ data, onCreate, token }) {
           </p>
 
           <div className="quote-grid">
-            <QuoteCard carrier="FastShip" quote={quotes.FastShip} />
-
-            <QuoteCard carrier="NileExpress" quote={quotes.NileExpress} />
+            {["FastShip", "NileExpress"].map((carrier) => (
+              <QuoteCard
+                key={carrier}
+                carrier={carrier}
+                quote={quotes[carrier]}
+                isSelected={selectedCarrier === carrier}
+                onSelect={() => setSelectedCarrier(carrier)}
+              />
+            ))}
           </div>
 
           <button
@@ -1639,30 +1788,75 @@ function NewShipment({ data, onCreate, token }) {
     </div>
   );
 }
-
 /* ---------- Address book ---------- */
 
-function Addresses({ data, onAdd, onDelete, isCustomer }) {
-  const [form, setForm] = useState({
+function Addresses({ session, data, onAdd, onDelete, isCustomer }) {
+  const EMPTY = {
     type: isCustomer ? "RECIPIENT" : "SENDER",
+    ownerEmail: "",
     name: "",
     street: "",
     city: "",
-  });
-
+  };
+  const [form, setForm] = useState(EMPTY);
   const [filter, setFilter] = useState(isCustomer ? "RECIPIENT" : "ALL");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   const set = (f) => (e) => setForm({ ...form, [f]: e.target.value });
 
-  const list = data.addresses.filter((a) =>
-    isCustomer ? a.type === "RECIPIENT" : filter === "ALL" || a.type === filter,
+  // Only merchants/admins adding a recipient enter someone else's email
+  const ownerIsEditable = !isCustomer && form.type === "RECIPIENT";
+  const ownerEmail = ownerIsEditable ? form.ownerEmail : session.email;
+
+  const shipmentRecipientIds = useMemo(
+    () =>
+      new Set(
+        (data.shipments || [])
+          .filter((s) => s.merchantEmail === session.email)
+          .map((s) => s.recipientAddressId)
+          .filter(Boolean),
+      ),
+    [data.shipments, session.email],
   );
 
+  const allAddresses = useMemo(() => {
+    const map = new Map();
+    [...(data.addresses || []), ...(data.recipientAddresses || [])].forEach(
+      (a) => map.set(a.id, a),
+    );
+    return [...map.values()];
+  }, [data.addresses, data.recipientAddresses]);
+
+  const isMine = (a) =>
+    a.ownerEmail === session.email || a.createdBy === session.email;
+
+  const list = allAddresses.filter((a) => {
+    if (isCustomer)
+      return a.type === "RECIPIENT" && a.ownerEmail === session.email;
+    const visible = isMine(a) || shipmentRecipientIds.has(a.id);
+    return visible && (filter === "ALL" || a.type === filter);
+  });
   async function submit(e) {
     e.preventDefault();
+    setError("");
+
+    // `required` lets whitespace-only values through, so check trimmed values
+    const body = {
+      type: form.type,
+      ownerEmail: ownerEmail.trim().toLowerCase(),
+      name: form.name.trim(),
+      street: form.street.trim(),
+      city: form.city.trim(),
+    };
+
+    if (!body.ownerEmail || !body.name || !body.street || !body.city) {
+      setError("All fields are required.");
+      return;
+    }
+
     setBusy(true);
-    const ok = await onAdd(form);
+    const ok = await onAdd(body);
     setBusy(false);
     if (ok) setForm({ ...form, name: "", street: "", city: "" });
   }
@@ -1688,6 +1882,19 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
               ))}
             </div>
           )}
+
+          <label>
+            {ownerIsEditable ? "Customer email" : "Owner email"}
+            <input
+              type="email"
+              value={ownerIsEditable ? form.ownerEmail : session.email}
+              onChange={set("ownerEmail")}
+              placeholder="customer@example.com"
+              readOnly={!ownerIsEditable}
+              required
+            />
+          </label>
+
           <label>
             Name
             <input
@@ -1715,6 +1922,13 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
               required
             />
           </label>
+
+          {error && (
+            <div className="form-error" role="alert">
+              {error}
+            </div>
+          )}
+
           <button className="btn btn-primary" disabled={busy}>
             {busy ? "Saving…" : "Save address"}
           </button>
@@ -1734,6 +1948,7 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
                 ["RECIPIENT", "Recipients"],
               ].map(([v, l]) => (
                 <button
+                  type="button"
                   key={v}
                   className={filter === v ? "active" : ""}
                   onClick={() => setFilter(v)}
@@ -1752,7 +1967,12 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
         ) : (
           <div className="addr-grid">
             {list.map((a) => (
-              <AddressCard key={a.id} a={a} onDelete={onDelete} />
+              <AddressCard
+                key={a.id}
+                a={a}
+                onDelete={onDelete}
+                canDelete={isMine(a)}
+              />
             ))}
           </div>
         )}
@@ -1761,7 +1981,7 @@ function Addresses({ data, onAdd, onDelete, isCustomer }) {
   );
 }
 
-function AddressCard({ a, onDelete }) {
+function AddressCard({ a, onDelete, canDelete }) {
   const [confirming, setConfirming] = useState(false);
   return (
     <div className="addr">
@@ -1772,35 +1992,37 @@ function AddressCard({ a, onDelete }) {
       <span className="muted">
         {a.street}, {a.city}
       </span>
-      <div className="addr-actions">
-        {confirming ? (
-          <>
+      <span className="muted">{a.ownerEmail}</span>
+      {canDelete && (
+        <div className="addr-actions">
+          {confirming ? (
+            <>
+              <button
+                className="btn btn-small btn-danger"
+                onClick={() => onDelete(a.id)}
+              >
+                Confirm delete
+              </button>
+              <button
+                className="btn btn-small"
+                onClick={() => setConfirming(false)}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
             <button
-              className="btn btn-small btn-danger"
-              onClick={() => onDelete(a.id)}
+              className="btn btn-danger btn-small"
+              onClick={() => setConfirming(true)}
             >
-              Confirm delete
+              Delete
             </button>
-            <button
-              className="btn btn-small"
-              onClick={() => setConfirming(false)}
-            >
-              Cancel
-            </button>
-          </>
-        ) : (
-          <button
-            className="btn btn-danger btn-small"
-            onClick={() => setConfirming(true)}
-          >
-            Delete
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
-
 /* ---------- Pickup modal ---------- */
 
 function PickupModal({ shipment, onClose, onSubmit }) {
