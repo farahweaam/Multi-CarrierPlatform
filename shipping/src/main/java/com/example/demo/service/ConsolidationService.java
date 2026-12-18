@@ -16,7 +16,7 @@ public class ConsolidationService {
     private final DataStore store= DataStore.getInstance();
 
     public ConsolidationService() {
-        
+
     }
 
     public synchronized ConsolidatedShipment consolidate(
@@ -76,8 +76,7 @@ public class ConsolidationService {
         // Prevent consolidating shipments that already have active pickups.
         boolean hasActivePickup = store.pickupRequests.values().stream()
                 .anyMatch(pickup ->
-                        (pickup.getStatus() == PickupStatus.SCHEDULED ||
-                                pickup.getStatus() == PickupStatus.CONFIRMED) &&
+                        pickup.getStatus() == PickupStatus.SCHEDULED &&
                                 pickup.getShipmentIds().stream().anyMatch(shipmentIds::contains)
                 );
 

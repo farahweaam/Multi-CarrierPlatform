@@ -77,8 +77,7 @@ public class PickupRequest {
     public Instant getCreatedAt() { return createdAt; }
 
     public void reschedule(LocalDate date, String window) {
-        if (status != PickupStatus.SCHEDULED &&
-                status != PickupStatus.CONFIRMED) {
+        if (status != PickupStatus.SCHEDULED) {
             throw new IllegalStateException(
                     "Only active pickups can be rescheduled."
             );
@@ -88,19 +87,8 @@ public class PickupRequest {
         this.window = window;
     }
 
-    public void confirm() {
-        if (status != PickupStatus.SCHEDULED) {
-            throw new IllegalStateException(
-                    "Only scheduled pickups can be confirmed."
-            );
-        }
-
-        this.status = PickupStatus.CONFIRMED;
-    }
-
     public void cancel() {
-        if (status != PickupStatus.SCHEDULED &&
-                status != PickupStatus.CONFIRMED) {
+        if (status != PickupStatus.SCHEDULED) {
             throw new IllegalStateException(
                     "Only active pickups can be cancelled."
             );
@@ -109,13 +97,12 @@ public class PickupRequest {
         this.status = PickupStatus.CANCELLED;
     }
 
-    public void complete() {
-        if (status != PickupStatus.CONFIRMED) {
+    public void markPickedUp() {
+        if (status != PickupStatus.SCHEDULED) {
             throw new IllegalStateException(
-                    "Only confirmed pickups can be completed."
+                    "Only scheduled pickups can be marked as picked up."
             );
         }
-
-        this.status = PickupStatus.COMPLETED;
+        this.status = PickupStatus.PICKED_UP;
     }
 }

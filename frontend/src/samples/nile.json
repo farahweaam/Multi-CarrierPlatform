@@ -1,3 +1,18 @@
-[{"trackingNo":"S2","stage":"picked-up","remark":"Collected"},
- {"trackingNo":"S2","stage":"in-transit","remark":"On the way"},
- {"trackingNo":"S2","stage":"failed","remark":"Wrong address"}]
+
+[
+ {
+  "trackingNo": "SHP002",
+  "stage": "in-transit",
+  "remark": "Shipment is in transit"
+ },
+ {
+  "trackingNo": "SHP002",
+  "stage": "with-driver",
+  "remark": "Out for delivery"
+ },
+ {
+  "trackingNo": "SHP002",
+  "stage": "delivered",
+  "remark": "Shipment delivered successfully"
+ }
+]

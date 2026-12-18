@@ -170,17 +170,6 @@ public class PickupController {
 
 
 
-    @PostMapping("/{pickupId}/confirm")
-    public PickupRequest confirm(
-            @RequestHeader("X-Token") String token,
-            @PathVariable String pickupId
-    ) {
-        User user = authenticate(token);
-        requirePickupPermission(user);
-
-        return pickupFacade.confirmPickup(pickupId, user.email());
-    }
-
     @PostMapping("/{pickupId}/cancel")
     public PickupRequest cancel(
             @RequestHeader("X-Token") String token,
@@ -191,17 +180,6 @@ public class PickupController {
         requirePickupOwnership(user, pickupId);
 
         return pickupFacade.cancelPickup(pickupId, user.email());
-    }
-
-    @PostMapping("/{pickupId}/complete")
-    public PickupRequest complete(
-            @RequestHeader("X-Token") String token,
-            @PathVariable String pickupId
-    ) {
-        User user = authenticate(token);
-        requirePickupPermission(user);
-
-        return pickupFacade.completePickup(pickupId, user.email());
     }
 
     @GetMapping("/{pickupId}/history")
@@ -255,15 +233,15 @@ public class PickupController {
 
         return pickupFacade.getDriverPickups(driverId);
     }
-    @PostMapping("/{pickupId}/driver-complete")
-    public PickupRequest driverComplete(
+    @PostMapping("/{pickupId}/driver-picked-up")
+    public PickupRequest driverPickedUp(
             @RequestHeader("X-Token") String token,
             @PathVariable String pickupId
     ) {
         User user = authenticate(token);
         String driverId = requireDriver(user);
 
-        return pickupFacade.completeDriverPickup(
+        return pickupFacade.driverMarkPickedUp(
                 pickupId,
                 driverId,
                 user.email()

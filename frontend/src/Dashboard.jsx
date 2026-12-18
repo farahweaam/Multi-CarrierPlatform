@@ -348,21 +348,6 @@ export default function Dashboard({ session, path, onLogout }) {
     }
   }
 
-  async function confirmPickup(id) {
-    try {
-      await api(`/api/pickups/${id}/confirm`, {
-        method: "POST",
-        token,
-      });
-
-      await refreshPickupData();
-      notify("Pickup confirmed successfully");
-      setConfirmAction(null);
-    } catch (e) {
-      handleError(e);
-    }
-  }
-
  async function loadPickupHistory(shipmentId) {
    try {
      const history = await api(
@@ -379,32 +364,15 @@ export default function Dashboard({ session, path, onLogout }) {
    }
  }
 
-  async function completePickup(id) {
+  async function markDriverPickupAsPickedUp(id) {
     try {
-      await api(`/api/pickups/${id}/complete`, {
-        method: "POST",
-        token,
-      });
-      await refreshPickupData();
-      notify("Pickup completed successfully");
-      setConfirmAction(null);
-    } catch (e) {
-      handleError(e);
-    }
-  }
-
-  async function completeDriverPickup(id) {
-    try {
-      await api(`/api/pickups/${id}/driver-complete`, {
+      await api(`/api/pickups/${id}/driver-picked-up`, {
         method: "POST",
         token,
       });
 
-      const driverPickups = await api("/api/pickups/my", { token });
-
-      setData({ driverPickups });
-
-      notify("Pickup completed successfully");
+      await load();
+      notify("Pickup marked as picked up successfully");
     } catch (e) {
       handleError(e);
     }
@@ -510,7 +478,7 @@ export default function Dashboard({ session, path, onLogout }) {
               {isDriver ? (
                 <DriverDashboard
                   pickups={data.driverPickups || []}
-                  onComplete={completeDriverPickup}
+                  onMarkPickedUp={markDriverPickupAsPickedUp}
                 />
               ) : (
                 <>
@@ -526,10 +494,6 @@ export default function Dashboard({ session, path, onLogout }) {
                       reservations={reservations}
                       onReschedule={setRescheduleFor}
                       onCancelPickup={cancelPickup}
-                      onCompletePickup={completePickup}
-                      onConfirmPickup={(type, id) =>
-                        setConfirmAction({ type, id })
-                      }
                       onLoadPickupHistory={loadPickupHistory}
                       onScheduleConsolidatedPickup={setConsolidatedPickupFor}
                     />
@@ -609,17 +573,11 @@ export default function Dashboard({ session, path, onLogout }) {
         <div className="overlay" onClick={() => setConfirmAction(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h2>
-              {confirmAction.type === "cancel"
-                ? "Cancel Pickup?"
-                : "Complete Pickup?"}
+              Cancel Pickup?
             </h2>
 
             <p className="muted">
-              {confirmAction.type === "confirm"
-                ? "Are you sure you want to confirm this pickup? The assigned driver will proceed with the scheduled collection."
-                : confirmAction.type === "cancel"
-                  ? "Are you sure you want to cancel this pickup? The assigned driver will become available again."
-                  : "Are you sure this pickup has been completed? This will update the shipment status."}
+              Are you sure you want to cancel this pickup? The assigned driver will become available again.
             </p>
 
             <div className="modal-actions">
@@ -628,26 +586,12 @@ export default function Dashboard({ session, path, onLogout }) {
               </button>
 
               <button
-                className={
-                  confirmAction.type === "cancel"
-                    ? "btn btn-danger"
-                    : "btn btn-primary"
-                }
+                className="btn btn-danger"
                 onClick={() => {
-                  if (confirmAction.type === "confirm") {
-                    confirmPickup(confirmAction.id);
-                  } else if (confirmAction.type === "cancel") {
-                    cancelPickup(confirmAction.id);
-                  } else if (confirmAction.type === "complete") {
-                    completePickup(confirmAction.id);
-                  }
+                  cancelPickup(confirmAction.id);
                 }}
               >
-                {confirmAction.type === "confirm"
-                  ? "Yes, Confirm Pickup"
-                  : confirmAction.type === "cancel"
-                    ? "Yes, Cancel Pickup"
-                    : "Yes, Complete Pickup"}
+                Yes, Cancel Pickup
               </button>
             </div>
           </div>
@@ -720,19 +664,19 @@ export default function Dashboard({ session, path, onLogout }) {
   );
 }
 
-function DriverDashboard({ pickups, onComplete }) {
-  const [completing, setCompleting] = useState(null);
+function DriverDashboard({ pickups, onMarkPickedUp }) {
+  const [markingPickedUp, setMarkingPickedUp] = useState(null);
 
   const activePickups = pickups.filter(
-    (p) => p.status === "SCHEDULED" || p.status === "CONFIRMED",
+    (p) => p.status === "SCHEDULED",
   );
 
-  async function handleComplete(id) {
-    setCompleting(id);
+  async function handleMarkPickedUp(id) {
+    setMarkingPickedUp(id);
     try {
-      await onComplete(id);
+      await onMarkPickedUp(id);
     } finally {
-      setCompleting(null);
+      setMarkingPickedUp(null);
     }
   }
 
@@ -788,18 +732,16 @@ function DriverDashboard({ pickups, onComplete }) {
                         <span className="badge">{pickup.status}</span>
                       </td>
                       <td>
-                        {pickup.status === "CONFIRMED" ? (
+                        {pickup.status === "SCHEDULED" ? (
                           <button
                             className="btn btn-small btn-primary"
-                            disabled={completing === pickup.id}
-                            onClick={() => handleComplete(pickup.id)}
+                            disabled={markingPickedUp === pickup.id}
+                            onClick={() => handleMarkPickedUp(pickup.id)}
                           >
-                            {completing === pickup.id
-                              ? "Completing..."
-                              : "Complete Pickup"}
+                            {markingPickedUp === pickup.id
+                              ? "Updating..."
+                              : "Mark as Picked Up"}
                           </button>
-                        ) : pickup.status === "SCHEDULED" ? (
-                          <span className="muted">Awaiting confirmation</span>
                         ) : (
                           <span className="muted">No actions available</span>
                         )}
@@ -944,8 +886,7 @@ function Shipments({
   reservations,
   onReschedule,
   onCancelPickup,
-  onCompletePickup,
-  onConfirmPickup,
+  onRequestCancelPickup,
   onLoadPickupHistory,
   onScheduleConsolidatedPickup,
 }) {
@@ -1150,66 +1091,26 @@ function Shipments({
                             {pickup.status === "SCHEDULED" && (
                               <>
                                 <button
-                                  className="btn btn-small btn-primary"
-                                  onClick={() =>
-                                    onConfirmPickup("confirm", pickup.id)
-                                  }
-                                >
-                                  Confirm
-                                </button>
-
-                                <button
                                   className="btn btn-small"
                                   onClick={() => onReschedule(pickup)}
                                 >
                                   Reschedule
                                 </button>
-
                                 <button
                                   className="btn btn-small btn-danger"
-                                  onClick={() =>
-                                    onConfirmPickup("cancel", pickup.id)
-                                  }
+                                  onClick={() => onRequestCancelPickup("cancel", pickup.id)}
                                 >
                                   Cancel
                                 </button>
                               </>
                             )}
 
-                            {pickup.status === "CONFIRMED" && (
-                              <>
-                                <button
-                                  className="btn btn-small"
-                                  onClick={() => onReschedule(pickup)}
-                                >
-                                  Reschedule
-                                </button>
-
-                                <button
-                                  className="btn btn-small btn-danger"
-                                  onClick={() =>
-                                    onConfirmPickup("cancel", pickup.id)
-                                  }
-                                >
-                                  Cancel
-                                </button>
-
-                                <button
-                                  className="btn btn-small btn-primary"
-                                  onClick={() =>
-                                    onConfirmPickup("complete", pickup.id)
-                                  }
-                                >
-                                  Complete
-                                </button>
-                              </>
+                            {pickup.status === "PICKED_UP" && (
+                              <span className="muted">Picked up by driver</span>
                             )}
 
-                            {(pickup.status === "CANCELLED" ||
-                              pickup.status === "COMPLETED") && (
-                              <span className="muted">
-                                No actions available
-                              </span>
+                            {pickup.status === "CANCELLED" && (
+                              <span className="muted">No actions available</span>
                             )}
 
                             <button

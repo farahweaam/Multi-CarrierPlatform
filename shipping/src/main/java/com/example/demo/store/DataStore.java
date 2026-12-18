@@ -8,8 +8,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class DataStore {
-        private final AtomicLong shipmentCounter = new AtomicLong(3);
-        private final AtomicLong referenceCounter = new AtomicLong(1002);
+        private final AtomicLong shipmentCounter = new AtomicLong(0);
+        private final AtomicLong referenceCounter = new AtomicLong(1000);
         private static final DataStore INSTANCE = new DataStore();
         public final Map<String, User> users = new ConcurrentHashMap<>();
 
@@ -19,35 +19,8 @@ public class DataStore {
 
         public final List<PickupAuditEntry> pickupAuditHistory = new CopyOnWriteArrayList<>();
         // Mutable shipment collection
-        public final List<Shipment> shipments = new CopyOnWriteArrayList<>(List.of(
-                        new Shipment(
-                                        "SHP001",
-                                        "REF1001",
-                                        "merchant@shop.com",
-                                        "test@test.com",
-                                        "A4",
-                                        "A3",
-                                        5.0,
-                                        "STANDARD",
-                                        List.of("Books", "Notebook", "Pens"),
-                                        new ParcelDimensions(40, 30, 15),
-                                        2500.0,
-                                        "FastShip",
-                                        95.0),
-                        new Shipment(
-                                        "SHP002",
-                                        "REF1002",
-                                        "merchant@shop.com",
-                                        "test2@test.com",
-                                        "A2",
-                                        "A1",
-                                        5.0,
-                                        "STANDARD",
-                                        List.of("Books", "Notebook", "Pens"),
-                                        new ParcelDimensions(40, 30, 15),
-                                        2500.0,
-                                        "NileExpress",
-                                        110.0)));
+        // Empty mutable shipment collection
+        public final List<Shipment> shipments = new CopyOnWriteArrayList<>();
 
         public String nextShipmentReference() {
                 return "REF%04d".formatted(referenceCounter.incrementAndGet());

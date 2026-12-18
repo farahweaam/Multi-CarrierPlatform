@@ -194,7 +194,7 @@ public class PickupFacade {
                 .sorted(Comparator.comparing(PickupRequest::getDate))
                 .toList();
     }
-    public synchronized PickupRequest completeDriverPickup(
+    public synchronized PickupRequest driverMarkPickedUp(
             String pickupId,
             String driverId,
             String performedBy
@@ -204,43 +204,15 @@ public class PickupFacade {
         if (!pickup.getDriverId().equals(driverId)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "You can only complete pickups assigned to you."
+                    "You can only mark pickups assigned to you as picked up."
             );
         }
 
-        return completePickup(pickupId, performedBy);
+        return markPickupAsPickedUp(pickupId, performedBy);
     }
     public String getDriverIdForEmail(String email) {
         return store.driverAccounts.get(email);
     }
-    public synchronized PickupRequest confirmPickup(
-            String pickupId,
-            String performedBy
-    ) {
-        PickupRequest pickup = findPickup(pickupId);
-
-        if (pickup.getStatus() != PickupStatus.SCHEDULED) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Only scheduled pickups can be confirmed."
-            );
-        }
-
-        ConfirmPickupCommand command =
-                new ConfirmPickupCommand(pickup);
-
-        invoker.executeCommand(command);
-
-        recordAudit(
-                pickup,
-                "CONFIRM",
-                performedBy,
-                "Pickup confirmed. Driver: " + pickup.getDriverName()
-        );
-
-        return pickup;
-    }
-
     public synchronized PickupRequest reschedulePickup(
             String pickupId,
             LocalDate date,
@@ -296,16 +268,16 @@ public class PickupFacade {
     }
 
 
-    public synchronized PickupRequest completePickup(
+    public synchronized PickupRequest markPickupAsPickedUp(
             String pickupId,
             String performedBy
     ) {
         PickupRequest pickup = findPickup(pickupId);
 
-        if (pickup.getStatus() != PickupStatus.CONFIRMED) {
+        if (pickup.getStatus() != PickupStatus.SCHEDULED) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Confirm the pickup before completing it."
+                    "Only scheduled pickups can be marked as picked up."
             );
         }
 
@@ -313,25 +285,29 @@ public class PickupFacade {
                 .map(this::findShipment)
                 .toList();
 
+        for (Shipment shipment : shipments) {
+            if (shipment.status() != ShipmentStatus.CREATED) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Only CREATED shipments can be picked up."
+                );
+            }
+        }
+
         Driver driver = findDriver(pickup.getDriverId());
-
-        CompletePickupCommand command =
-                new CompletePickupCommand(pickup, shipments, driver);
-
+        MarkPickupAsPickedUpCommand command =
+                new MarkPickupAsPickedUpCommand(pickup, shipments, driver);
         invoker.executeCommand(command);
 
         recordAudit(
                 pickup,
-                "COMPLETE",
+                "PICKED_UP",
                 performedBy,
-                "Pickup completed by " + driver.getName() +
-                        ". Number of shipments collected: " +
-                        shipments.size()
+                "Pickup collected by " + driver.getName() +
+                        ". Number of shipments collected: " + shipments.size()
         );
-
         return pickup;
     }
-
 
     public List<PickupRequest> getAllPickups() {
         return store.pickupRequests.values().stream().toList();
@@ -445,8 +421,7 @@ public class PickupFacade {
 
 
     private boolean isActive(PickupRequest pickup) {
-        return pickup.getStatus() == PickupStatus.SCHEDULED ||
-                pickup.getStatus() == PickupStatus.CONFIRMED;
+        return pickup.getStatus() == PickupStatus.SCHEDULED;
     }
 
     private void ensureActive(PickupRequest pickup) {

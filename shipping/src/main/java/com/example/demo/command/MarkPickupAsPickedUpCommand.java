@@ -8,13 +8,13 @@ import com.example.demo.model.ShipmentStatus;
 
 import java.util.List;
 
-public class CompletePickupCommand implements PickupCommand {
+public class MarkPickupAsPickedUpCommand implements PickupCommand {
 
     private final PickupRequest pickup;
     private final List<Shipment> shipments;
     private final Driver driver;
 
-    public CompletePickupCommand(
+    public MarkPickupAsPickedUpCommand(
             PickupRequest pickup,
             Shipment shipment,
             Driver driver
@@ -22,7 +22,7 @@ public class CompletePickupCommand implements PickupCommand {
         this(pickup, List.of(shipment), driver);
     }
 
-    public CompletePickupCommand(
+    public MarkPickupAsPickedUpCommand(
             PickupRequest pickup,
             List<Shipment> shipments,
             Driver driver
@@ -41,7 +41,7 @@ public class CompletePickupCommand implements PickupCommand {
             );
         }
 
-        pickup.complete();
+        pickup.markPickedUp();
         driver.release();
     }
 }
