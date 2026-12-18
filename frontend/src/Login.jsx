@@ -9,8 +9,8 @@ const DEMO = [
 
   { label: 'Merchant', email: 'merchant@shop.com', password: '123456' },
 
-  { label: 'Customer 1', email: 'test2@test.com', password: '123456' },
-  { label: 'Customer 2', email: 'test@test.com', password: '123456' },
+  { label: 'Customer 1', email: 'test@test.com', password: '123456' },
+  { label: 'Customer 2', email: 'test2@test.com', password: '123456' },
 
   { label: 'Ahmed (Driver)', email: 'ahmed.driver@ship.com', password: 'driver123' },
   { label: 'Omar (Driver)', email: 'omar.driver@ship.com', password: 'driver123' },

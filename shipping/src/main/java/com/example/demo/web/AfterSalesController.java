@@ -26,10 +26,12 @@ public class AfterSalesController {
         this.permissions = permissions;
     }
 
-    private Shipment find(String token, String id) {
+    private Shipment find(String token, String reference) {
         User user = auth.currentUser(token);
+
         return store.shipments.stream()
-                .filter(s -> s.id().equals(id) && permissions.forUser(user).canViewShipment(user, s))
+                .filter(s -> s.reference().equals(reference)
+                        && permissions.forUser(user).canViewShipment(user, s))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }

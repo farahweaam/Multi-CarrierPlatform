@@ -26,37 +26,44 @@ const NAV = [
   {
     path: "/overview",
     label: "Overview",
+    icon: "▦",
     roles: ["ADMIN", "DISPATCHER", "MERCHANT", "CUSTOMER"],
   },
   {
     path: "/shipments",
     label: "Shipments",
+    icon: "📦",
     roles: ["ADMIN", "DISPATCHER", "MERCHANT", "CUSTOMER"],
   },
   {
     path: "/new-shipment",
     label: "New shipment",
+    icon: "＋",
     roles: ["ADMIN", "MERCHANT"],
   },
   {
     path: "/addresses",
-    label: "Addresses",
+    label: "Address book",
+    icon: "⌂",
     roles: ["ADMIN", "MERCHANT", "CUSTOMER"],
   },
   {
     path: "/customer-quotes",
     label: "Carrier Catalogue",
-    roles: ["MERCHANT"],
+    icon: "⇄",
+    roles: ["ADMIN", "MERCHANT"],
   },
   {
     path: "/tracking",
     label: "Track Shipment",
-    roles: ["MERCHANT", "CUSTOMER"],
+    icon: "⌕",
+    roles: ["ADMIN", "DISPATCHER", "MERCHANT", "CUSTOMER"],
   },
   {
     path: "/returns",
-    label: "Track Returns",
-    roles: ["ADMIN", "MERCHANT", "CUSTOMER"],
+    label: "Returns and Claims",
+    icon: "↩",
+    roles: ["ADMIN", "DISPATCHER", "MERCHANT", "CUSTOMER"],
   },
 ];
 
@@ -66,6 +73,8 @@ const TITLES = {
   "/new-shipment": "New shipment",
   "/addresses": "Address book",
   "/customer-quotes": "Carrier Catalogue",
+  "/returns": "Returns and Claims",
+  "/tracking": "Shipment Tracking",
 };
 
 export default function Dashboard({ session, path, onLogout }) {
@@ -354,14 +363,21 @@ export default function Dashboard({ session, path, onLogout }) {
     }
   }
 
-  async function loadPickupHistory(id) {
-    try {
-      const history = await api(`/api/pickups/${id}/history`, { token });
-      setPickupHistory({ pickupId: id, entries: history });
-    } catch (e) {
-      handleError(e, "Could not load pickup history");
-    }
-  }
+ async function loadPickupHistory(shipmentId) {
+   try {
+     const history = await api(
+       `/api/pickups/shipment/${shipmentId}/history`,
+       { token }
+     );
+
+     setPickupHistory({
+       shipmentId,
+       entries: history
+     });
+   } catch (e) {
+     handleError(e, "Could not load pickup history");
+   }
+ }
 
   async function completePickup(id) {
     try {
@@ -539,8 +555,8 @@ export default function Dashboard({ session, path, onLogout }) {
                   {path === "/customer-quotes" && isMerchant && (
                     <CustomerQuotes />
                   )}
-                  {path === "/returns" && <ReturnsPage />}
-                  {path === "/tracking" && <TrackingPage />}
+                  {path === "/returns" && <ReturnsPage session={session} />}
+                  {path === "/tracking" && <TrackingPage session={session} />}
                 </>
               )}
             </>
@@ -1198,7 +1214,7 @@ function Shipments({
 
                             <button
                               className="btn btn-small"
-                              onClick={() => onLoadPickupHistory(pickup.id)}
+                             onClick={() => onLoadPickupHistory(pickup.shipmentId)}
                             >
                               History
                             </button>
@@ -1820,23 +1836,37 @@ function Addresses({ session, data, onAdd, onDelete, isCustomer }) {
     [data.shipments, session.email],
   );
 
-  const allAddresses = useMemo(() => {
-    const map = new Map();
-    [...(data.addresses || []), ...(data.recipientAddresses || [])].forEach(
-      (a) => map.set(a.id, a),
-    );
-    return [...map.values()];
-  }, [data.addresses, data.recipientAddresses]);
+ const allAddresses = useMemo(() => {
+   const map = new Map();
 
-  const isMine = (a) =>
-    a.ownerEmail === session.email || a.createdBy === session.email;
+   [...(data.addresses || []), ...(data.recipientAddresses || [])].forEach(
+     (a) => map.set(a.id, a)
+   );
 
-  const list = allAddresses.filter((a) => {
-    if (isCustomer)
-      return a.type === "RECIPIENT" && a.ownerEmail === session.email;
-    const visible = isMine(a) || shipmentRecipientIds.has(a.id);
-    return visible && (filter === "ALL" || a.type === filter);
-  });
+   return [...map.values()];
+ }, [data.addresses, data.recipientAddresses]);
+
+ const isMine = (a) =>
+   a.ownerEmail === session.email || a.createdBy === session.email;
+
+ const isAdmin = session.role === "ADMIN";
+
+ const list = allAddresses.filter((a) => {
+   if (isAdmin) {
+     return filter === "ALL" || a.type === filter;
+   }
+
+   if (isCustomer) {
+     return (
+       a.type === "RECIPIENT" &&
+       a.ownerEmail === session.email
+     );
+   }
+
+   const visible = isMine(a) || shipmentRecipientIds.has(a.id);
+
+   return visible && (filter === "ALL" || a.type === filter);
+ });
   async function submit(e) {
     e.preventDefault();
     setError("");

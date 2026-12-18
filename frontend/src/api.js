@@ -22,7 +22,10 @@ export class ApiError extends Error {
 
 export async function api(url, { method = 'GET', body, token } = {}) {
   const headers = { 'Content-Type': 'application/json' }
-  if (token) headers['X-Token'] = token
+  if (token) {
+    headers['X-Token'] = token
+    headers['Authorization'] = token
+  }
 
   let res
 

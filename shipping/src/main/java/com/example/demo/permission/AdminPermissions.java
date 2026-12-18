@@ -42,8 +42,8 @@ public class AdminPermissions implements PermissionStrategy {
         return true;
     }
 
+    @Override
     public boolean canCompareQuotes() {
-        return false;
+        return true;
     }
-
 }

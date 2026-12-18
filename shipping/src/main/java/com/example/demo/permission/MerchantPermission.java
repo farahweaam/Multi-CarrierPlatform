@@ -22,7 +22,7 @@ public class MerchantPermission implements PermissionStrategy {
 
     @Override
     public boolean canSchedulePickup() {
-        return false;
+        return true;
     }
 
     @Override
